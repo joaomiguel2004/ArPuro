@@ -21,9 +21,8 @@ final airQualityHttpClientProvider = Provider<http.Client>((ref) {
 });
 
 final airQualityDataSourceProvider = Provider<AirQualityDataSource>(
-  (ref) => BackendAirQualityDataSource(
+  (ref) => OpenMeteoAirQualityDataSource(
     client: ref.watch(airQualityHttpClientProvider),
-    endpoint: const String.fromEnvironment('AIR_QUALITY_API_URL'),
   ),
 );
 

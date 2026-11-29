@@ -1,5 +1,9 @@
 # ArPuro
 
+## Configuração gratuita
+
+O app consulta diretamente a API na nuvem do Open-Meteo, sem servidor local, Worker ou chave de API. O Firebase continua no plano Spark; o Firestore não é necessário para o índice nesta versão. Veja [`docs/firebase-setup.md`](docs/firebase-setup.md).
+
 ## Integrantes
 * Manuel Luan Santos Assis
 * João Miguel de Jesus Silva Souza

@@ -89,6 +89,7 @@ class HomeAirQuality {
   final String riskGuidance;
   final String dominantPollutant;
   final DateTime observedAt;
+  final DateTime? updatedAt;
   final bool isStale;
   final String locationLabel;
   final String sourceLabel;
@@ -103,6 +104,7 @@ class HomeAirQuality {
     required this.riskGuidance,
     required this.dominantPollutant,
     required this.observedAt,
+    this.updatedAt,
     required this.isStale,
     required this.locationLabel,
     required this.sourceLabel,
@@ -111,6 +113,8 @@ class HomeAirQuality {
   });
 
   String get qualityDescription => bandDescription;
+
+  DateTime get lastUpdatedAt => updatedAt ?? observedAt;
 
   HomeAirQuality copyWith({bool? isStale, String? locationLabel}) {
     return HomeAirQuality(
@@ -121,6 +125,7 @@ class HomeAirQuality {
       riskGuidance: riskGuidance,
       dominantPollutant: dominantPollutant,
       observedAt: observedAt,
+      updatedAt: updatedAt,
       isStale: isStale ?? this.isStale,
       locationLabel: locationLabel ?? this.locationLabel,
       sourceLabel: sourceLabel,

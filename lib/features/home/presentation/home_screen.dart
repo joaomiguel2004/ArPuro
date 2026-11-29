@@ -95,7 +95,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       await ref.refresh(homeAirQualityProvider.future).then<void>((_) {});
     } catch (_) {
-      // The provider renders the backend or location error state.
+      // The provider renders the air quality or location error state.
     }
   }
 
@@ -105,8 +105,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         aqiValue: reading.index,
         band: reading.band,
         classification: 'Qualidade ${reading.band.label}',
-        description:
-            '${reading.qualityDescription} Poluente de maior índice: ${reading.dominantPollutant}.',
+        description: reading.qualityDescription,
         isStale: reading.isStale,
         updatedAt: reading.observedAt,
         forecast: reading.forecast,
@@ -116,23 +115,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       error: (error, stackTrace) {
         final permissionPermanentlyDenied =
             error is LocationPermissionPermanentlyDeniedException;
+        final canOpenAppSettings = permissionPermanentlyDenied && !kIsWeb;
         final message = permissionPermanentlyDenied
-            ? 'A permissão de localização está bloqueada nas configurações do Android.'
+            ? (kIsWeb
+                  ? 'A permissão de localização está bloqueada no navegador. Libere o acesso à localização na barra de endereço e tente novamente.'
+                  : 'A permissão de localização está bloqueada nas configurações do Android.')
             : error is LocationPermissionDeniedException
             ? 'Permita o acesso à localização para consultar a qualidade do ar da sua região.'
             : error is NoHomeLocationException
             ? 'Sem localização conhecida. Ative o GPS ou permita o acesso à localização para consultar o ar da sua região.'
-            : error.toString().contains('Backend não configurado')
-            ? 'O serviço de qualidade do ar ainda não foi configurado.'
             : kDebugMode
             ? 'Falha ao consultar a qualidade do ar: $error'
             : 'Não foi possível obter o índice agora. Verifique sua conexão e tente novamente.';
         return AqiWidget(
           errorMessage: message,
-          onRetry: permissionPermanentlyDenied
+          onRetry: canOpenAppSettings
               ? null
               : () => unawaited(_refreshAirQuality()),
-          onOpenSettings: permissionPermanentlyDenied
+          onOpenSettings: canOpenAppSettings
               ? () => unawaited(Geolocator.openAppSettings())
               : null,
           onInfoTap: _openIndexInfo,
@@ -209,9 +209,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     HomeHeader(
                       onProfileTap: _openProfile,
                       locationLabel: locationLabel,
-                      updatedAt: reading?.observedAt,
+                      updatedAt: reading?.lastUpdatedAt,
                       profileInitial:
-                          ref.watch(userProfileProvider).asData?.value.initial ??
+                          ref
+                              .watch(userProfileProvider)
+                              .asData
+                              ?.value
+                              .initial ??
                           'U',
                     ),
                     Expanded(
@@ -254,9 +258,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                       TextButton(
                                         onPressed: () => unawaited(
-                                          Geolocator.openAppSettings(),
+                                          kIsWeb
+                                              ? _refreshAirQuality()
+                                              : Geolocator.openAppSettings(),
                                         ),
-                                        child: const Text('Ativar'),
+                                        child: Text(
+                                          kIsWeb ? 'Atualizar' : 'Ativar',
+                                        ),
                                       ),
                                     ],
                                   ),

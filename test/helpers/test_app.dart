@@ -14,32 +14,37 @@ const testLocation = HomeLocation(
   positionTime: null,
 );
 
-HomeAirQuality fakeReading({int index = 25, bool isStale = false}) =>
-    HomeAirQuality(
-      index: index,
-      band: AirQualityBand.good,
-      bandDescription: 'A qualidade do ar está satisfatória.',
-      risk: RespiratoryRisk.low,
-      riskGuidance: 'Aproveite as atividades ao ar livre.',
-      dominantPollutant: 'PM2.5',
-      observedAt: DateTime(2026, 11, 24, 10, 0),
-      isStale: isStale,
-      locationLabel: 'Localização atual',
-      sourceLabel: 'Teste',
-      forecast: const [],
-      recommendations: const [
-        AirQualityRecommendation(
-          category: 'activity',
-          title: 'Atividades Externas',
-          description: 'Liberadas para todos.',
-        ),
-        AirQualityRecommendation(
-          category: 'hydration',
-          title: 'Atenção à Hidratação',
-          description: 'Beba água ao longo do dia.',
-        ),
-      ],
-    );
+HomeAirQuality fakeReading({
+  int index = 25,
+  bool isStale = false,
+  DateTime? observedAt,
+  DateTime? updatedAt,
+}) => HomeAirQuality(
+  index: index,
+  band: AirQualityBand.good,
+  bandDescription: 'A qualidade do ar está satisfatória.',
+  risk: RespiratoryRisk.low,
+  riskGuidance: 'Aproveite as atividades ao ar livre.',
+  dominantPollutant: 'PM2.5',
+  observedAt: observedAt ?? DateTime(2026, 11, 24, 10, 0),
+  updatedAt: updatedAt ?? DateTime(2026, 11, 24, 10, 18),
+  isStale: isStale,
+  locationLabel: 'Localização atual',
+  sourceLabel: 'Teste',
+  forecast: const [],
+  recommendations: const [
+    AirQualityRecommendation(
+      category: 'activity',
+      title: 'Atividades Externas',
+      description: 'Liberadas para todos.',
+    ),
+    AirQualityRecommendation(
+      category: 'hydration',
+      title: 'Atenção à Hidratação',
+      description: 'Beba água ao longo do dia.',
+    ),
+  ],
+);
 
 class FakeAirQualityDataSource implements AirQualityDataSource {
   HomeAirQuality? reading;

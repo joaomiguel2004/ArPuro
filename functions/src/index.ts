@@ -4,6 +4,8 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 
+// Implementação legada, não usada pelo app. A versão atual consulta o
+// Open-Meteo diretamente do Flutter; publicar Firebase Functions exige Blaze.
 initializeApp();
 
 const REGION = 'southamerica-east1';
@@ -138,7 +140,7 @@ export const airQuality = onRequest(
   {
     region: REGION,
     cors: true,
-    timeoutSeconds: 20,
+    timeoutSeconds: 30,
     maxInstances: 10,
   },
   async (request, response) => {
@@ -190,6 +192,13 @@ export const airQuality = onRequest(
 );
 
 async function fetchAndCalculate(
+  latitude: number,
+  longitude: number,
+): Promise<AirQualityResponse> {
+  return fetchOpenMeteoAndCalculate(latitude, longitude);
+}
+
+async function fetchOpenMeteoAndCalculate(
   latitude: number,
   longitude: number,
 ): Promise<AirQualityResponse> {

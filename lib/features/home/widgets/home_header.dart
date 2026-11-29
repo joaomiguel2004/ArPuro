@@ -30,10 +30,10 @@ class HomeHeader extends StatelessWidget {
                 const Text(
                   'ArPuro',
                   style: TextStyle(
-                    fontSize: 26,
+                    fontSize: 28,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textMain,
-                    letterSpacing: -0.5,
+                    letterSpacing: -0.6,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -42,7 +42,7 @@ class HomeHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                     color: AppColors.textMuted,
                   ),
@@ -53,8 +53,8 @@ class HomeHeader extends StatelessWidget {
           GestureDetector(
             onTap: onProfileTap,
             child: Container(
-              width: 40,
-              height: 40,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
                 color: AppColors.primary,
                 shape: BoxShape.circle,
@@ -73,7 +73,7 @@ class HomeHeader extends StatelessWidget {
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
-                    fontSize: 16,
+                    fontSize: 17,
                   ),
                 ),
               ),

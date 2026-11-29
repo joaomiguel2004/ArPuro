@@ -18,7 +18,7 @@ class NewReportScreen extends ConsumerStatefulWidget {
 
   /// Exibe o estado offline (pill "Offline" + aviso de envio posterior).
   /// Ainda não está ligado a uma detecção real de conectividade nem a uma
-  /// fila local, pois o projeto não tem backend.
+  /// fila local ou ao envio para o Firestore nesta versão.
   final bool isOffline;
 
   const NewReportScreen({

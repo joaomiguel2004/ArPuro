@@ -68,26 +68,31 @@ class AqiWidget extends StatelessWidget {
           Column(
             children: [
               _AqiRing(value: aqiValue, color: color),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               Text(
                 heading,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
                   color: color,
+                  letterSpacing: -0.3,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                errorMessage ??
-                    description ??
-                    'O índice será calculado quando houver dados suficientes.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textMuted,
-                  height: 1.4,
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Text(
+                  errorMessage ??
+                      description ??
+                      'O índice será calculado quando houver dados suficientes.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textMuted,
+                    height: 1.4,
+                  ),
                 ),
               ),
               if (isStale) ...[
@@ -129,16 +134,6 @@ class AqiWidget extends StatelessWidget {
                 ),
               ],
               _ForecastRow(forecast: forecast),
-              if (updatedAt != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Dados horários até ${_formatTime(updatedAt!)}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ],
             ],
           ),
           Positioned(
@@ -172,11 +167,6 @@ class AqiWidget extends StatelessWidget {
       ),
     );
   }
-
-  static String _formatTime(DateTime value) {
-    final local = value.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
 }
 
 class _AqiRing extends StatelessWidget {
@@ -191,14 +181,14 @@ class _AqiRing extends StatelessWidget {
         ? 0.0
         : (value! / 400).clamp(0.0, 1.0).toDouble();
     return SizedBox(
-      width: 120,
-      height: 120,
+      width: 128,
+      height: 128,
       child: CustomPaint(
         painter: _AqiRingPainter(progress: progress, color: color),
         child: Center(
           child: Container(
-            width: 100,
-            height: 100,
+            width: 104,
+            height: 104,
             decoration: const BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
@@ -209,19 +199,21 @@ class _AqiRing extends StatelessWidget {
                 Text(
                   value?.toString() ?? '—',
                   style: const TextStyle(
-                    fontSize: 38,
+                    fontSize: 40,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textMain,
                     height: 1,
+                    letterSpacing: -1,
                   ),
                 ),
+                const SizedBox(height: 2),
                 const Text(
                   'IQAr',
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textMuted,
-                    letterSpacing: 1,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ],
@@ -243,7 +235,7 @@ class _AqiRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
-    const strokeWidth = 10.0;
+    const strokeWidth = 11.0;
 
     canvas.drawCircle(
       center,
@@ -280,54 +272,89 @@ class _ForecastRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 20),
-      padding: const EdgeInsets.only(top: 16),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFCBD5E1))),
-      ),
-      child: forecast.isEmpty
-          ? const SizedBox(
-              width: double.infinity,
-              child: Text(
-                'Previsão horária indisponível no momento.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: forecast
-                  .map(
-                    (point) => Column(
-                      children: [
-                        Text(
-                          '${point.time.toLocal().hour.toString().padLeft(2, '0')}h',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: Color(point.band.colorValue),
-                            shape: BoxShape.circle,
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x1A000000),
-                                blurRadius: 4,
-                                offset: Offset(0, 2),
+      child: Column(
+        children: [
+          const _DashedDivider(),
+          const SizedBox(height: 16),
+          forecast.isEmpty
+              ? const SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    'Previsão horária indisponível no momento.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: forecast
+                      .map(
+                        (point) => Column(
+                          children: [
+                            Text(
+                              '${point.time.toLocal().hour.toString().padLeft(2, '0')}h',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textMuted,
+                                fontWeight: FontWeight.w600,
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                color: Color(point.band.colorValue),
+                                shape: BoxShape.circle,
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x1A000000),
+                                    blurRadius: 4,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  )
-                  .toList(),
-            ),
+                      )
+                      .toList(),
+                ),
+        ],
+      ),
     );
   }
+}
+
+class _DashedDivider extends StatelessWidget {
+  const _DashedDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 1,
+      child: CustomPaint(painter: _DashedLinePainter()),
+    );
+  }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFCBD5E1)
+      ..strokeWidth = 1;
+    const dashWidth = 4.0;
+    const dashSpace = 4.0;
+    var x = 0.0;
+    while (x < size.width) {
+      final endX = math.min(x + dashWidth, size.width);
+      canvas.drawLine(Offset(x, 0.5), Offset(endX, 0.5), paint);
+      x += dashWidth + dashSpace;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
