@@ -1,7 +1,6 @@
 import '../domain/air_quality.dart';
 
-/// Conversão entre o JSON do backend e o modelo da Home. O mesmo formato é
-/// usado para guardar o último índice no cache local.
+/// Converte o JSON normalizado para o modelo da Home e para o cache local.
 HomeAirQuality parseHomeAirQuality(
   Map<String, dynamic> json,
   String locationLabel,
@@ -10,14 +9,21 @@ HomeAirQuality parseHomeAirQuality(
   final recommendationsData = json['recommendations'];
   if (forecastData is! List || recommendationsData is! List) {
     throw const FormatException(
-      'A resposta do backend não contém previsão e recomendações.',
+      'A resposta normalizada não contém previsão e recomendações.',
     );
   }
 
   final index = _requiredInt(json, 'index');
   if (index < 0 || index > 400) {
-    throw const FormatException('O backend retornou um IQAr fora da escala.');
+    throw const FormatException(
+      'O índice calculado está fora da escala do IQAr.',
+    );
   }
+
+  final updatedAtRaw = json['updatedAt'];
+  final updatedAt = updatedAtRaw is String && updatedAtRaw.isNotEmpty
+      ? DateTime.tryParse(updatedAtRaw)
+      : null;
 
   return HomeAirQuality(
     index: index,
@@ -27,6 +33,7 @@ HomeAirQuality parseHomeAirQuality(
     riskGuidance: _requiredString(json, 'riskGuidance'),
     dominantPollutant: _requiredString(json, 'dominantPollutant'),
     observedAt: DateTime.parse(_requiredString(json, 'observedAt')),
+    updatedAt: updatedAt,
     isStale: json['isStale'] == true,
     locationLabel: locationLabel,
     sourceLabel: _requiredString(json, 'sourceLabel'),
@@ -54,7 +61,9 @@ HomeAirQuality parseHomeAirQuality(
 String _requiredString(Map<String, dynamic> json, String key) {
   final value = json[key];
   if (value is! String || value.isEmpty) {
-    throw FormatException('Campo "$key" ausente na resposta do backend.');
+    throw FormatException(
+      'Campo "$key" ausente na resposta de qualidade do ar.',
+    );
   }
   return value;
 }
@@ -62,7 +71,9 @@ String _requiredString(Map<String, dynamic> json, String key) {
 int _requiredInt(Map<String, dynamic> json, String key) {
   final value = json[key];
   if (value is! num || !value.isFinite) {
-    throw FormatException('Campo "$key" inválido na resposta do backend.');
+    throw FormatException(
+      'Campo "$key" inválido na resposta de qualidade do ar.',
+    );
   }
   return value.round();
 }
@@ -75,6 +86,7 @@ Map<String, dynamic> homeAirQualityToJson(HomeAirQuality reading) => {
   'riskGuidance': reading.riskGuidance,
   'dominantPollutant': reading.dominantPollutant,
   'observedAt': reading.observedAt.toIso8601String(),
+  if (reading.updatedAt != null) 'updatedAt': reading.updatedAt!.toIso8601String(),
   'isStale': reading.isStale,
   'sourceLabel': reading.sourceLabel,
   'forecast': [

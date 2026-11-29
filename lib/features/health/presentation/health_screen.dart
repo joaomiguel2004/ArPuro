@@ -74,7 +74,7 @@ class HealthScreen extends ConsumerWidget {
                   const _RecommendationCard(
                     icon: Icons.info_outline,
                     title: 'Recomendações indisponíveis',
-                    description: 'Elas serão exibidas quando o backend retornar o índice de qualidade do ar.',
+                    description: 'Elas serão exibidas quando o índice de qualidade do ar for carregado.',
                   )
                 else
                   for (var i = 0; i < reading.recommendations.length; i++) ...[

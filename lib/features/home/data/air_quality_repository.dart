@@ -7,89 +7,73 @@ import '../domain/air_quality.dart';
 import 'air_quality_cache.dart';
 import 'air_quality_json.dart';
 import 'home_location_service.dart';
+import 'open_meteo_iqar_calculator.dart';
 
 abstract interface class AirQualityDataSource {
   Future<HomeAirQuality> fetch(HomeLocation location);
 }
 
-/// The mobile app only consumes normalized IQAr data from the backend.
-/// Open-Meteo, the Brazilian scale, risk rules and recommendations stay server-side.
-class BackendAirQualityDataSource implements AirQualityDataSource {
-  /// Tempo máximo de espera antes de usar o último índice salvo.
-  static const requestTimeout = Duration(seconds: 10);
+/// Consulta o serviço público do Open-Meteo diretamente do app.
+class OpenMeteoAirQualityDataSource implements AirQualityDataSource {
+  static const requestTimeout = Duration(seconds: 20);
+  static const _endpoint =
+      'https://air-quality-api.open-meteo.com/v1/air-quality';
 
   final http.Client _client;
-  final String _endpoint;
 
-  const BackendAirQualityDataSource({
-    required this._client,
-    required String endpoint,
-  }) : _endpoint = endpoint;
+  const OpenMeteoAirQualityDataSource({required http.Client client})
+    : _client = client;
 
   @override
   Future<HomeAirQuality> fetch(HomeLocation location) async {
-    final uri = _requestUri(location);
+    final uri = Uri.parse(_endpoint).replace(
+      queryParameters: {
+        'latitude': location.latitude.toString(),
+        'longitude': location.longitude.toString(),
+        'hourly':
+            'pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone',
+        'past_days': '2',
+        'forecast_days': '2',
+        'timezone': 'auto',
+        'timeformat': 'unixtime',
+      },
+    );
     final response = await _client
         .get(uri, headers: const {'Accept': 'application/json'})
         .timeout(requestTimeout);
     if (response.statusCode != 200) {
       throw StateError(
-        'O backend de qualidade do ar respondeu com HTTP ${response.statusCode}.',
+        'O Open-Meteo respondeu com HTTP ${response.statusCode}.',
       );
     }
 
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException(
-        'Resposta inválida do backend de qualidade do ar.',
-      );
+      throw const FormatException('Resposta inválida do Open-Meteo.');
     }
-    return parseHomeAirQuality(decoded, location.label);
-  }
-
-  Uri _requestUri(HomeLocation location) {
-    final configuredEndpoint = _endpoint.trim();
-    if (configuredEndpoint.isEmpty) {
-      throw StateError(
-        'Backend não configurado. Informe AIR_QUALITY_API_URL ao iniciar o app.',
-      );
-    }
-
-    final endpoint = Uri.tryParse(configuredEndpoint);
-    if (endpoint == null ||
-        !endpoint.hasAuthority ||
-        (endpoint.scheme != 'https' && endpoint.scheme != 'http')) {
-      throw StateError(
-        'AIR_QUALITY_API_URL precisa ser uma URL HTTP ou HTTPS.',
-      );
-    }
-
-    return endpoint.replace(
-      queryParameters: {
-        ...endpoint.queryParameters,
-        'latitude': location.latitude.toString(),
-        'longitude': location.longitude.toString(),
-      },
-    );
+    return parseHomeAirQuality(calculateOpenMeteoIqar(decoded), location.label);
   }
 }
 
 class AirQualityRepository {
   final AirQualityDataSource _dataSource;
   final AirQualityCache? _cache;
+  final Duration requestTimeout;
 
-  const AirQualityRepository(this._dataSource, {this._cache});
+  const AirQualityRepository(
+    this._dataSource, {
+    this._cache,
+    this.requestTimeout = OpenMeteoAirQualityDataSource.requestTimeout,
+  });
 
-  /// Busca o índice no backend e salva no cache. Se a consulta falhar ou
-  /// passar de 10 s, devolve o último índice salvo marcado como desatualizado.
+  /// Consulta o Open-Meteo e guarda o resultado localmente.
+  /// Se a rede falhar, mostra o último resultado salvo como desatualizado.
   Future<HomeAirQuality> getCurrent(HomeLocation location) async {
     try {
-      final reading = await _dataSource
-          .fetch(location)
-          .timeout(BackendAirQualityDataSource.requestTimeout);
+      final reading = await _dataSource.fetch(location).timeout(requestTimeout);
       await _cache?.save(reading);
       return reading;
-    } catch (error) {
+    } catch (_) {
       final cached = await _cache?.load();
       if (cached == null) rethrow;
       return cached.copyWith(

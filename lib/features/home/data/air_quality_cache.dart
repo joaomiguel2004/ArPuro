@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/air_quality.dart';
 import 'air_quality_json.dart';
 
-/// Guarda o último índice recebido para exibir quando o backend não responde.
+/// Guarda o último índice recebido para exibir quando a API não responde.
 class AirQualityCache {
   static const _key = 'air_quality_last_reading';
 

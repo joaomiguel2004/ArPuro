@@ -8,38 +8,10 @@ import '../widgets/report_detail_sheet.dart';
 import '../widgets/wind_badge_card.dart';
 
 class MapScreen extends StatefulWidget {
+  /// Denúncias ativas vindas do Firestore (`mapReportsProvider`).
   final List<MapReport> reports;
 
-  const MapScreen({
-    super.key,
-    this.reports = defaultMapReports,
-  });
-
-  static const List<MapReport> defaultMapReports = [
-    MapReport(
-      id: 'fire-1',
-      category: ReportCategory.queimada,
-      title: 'Foco de fumaça intensa',
-      neighborhood: 'Jardins / Zona Sul',
-      distanceText: '800m à frente',
-      timeLabel: 'Há 12 min',
-      reportCount: 12,
-      normalizedX: 0.48,
-      normalizedY: 0.36,
-      hasPlume: true,
-    ),
-    MapReport(
-      id: 'water-1',
-      category: ReportCategory.aguaEsgoto,
-      title: 'Descarte irregular em canal',
-      neighborhood: 'Treze de Julho',
-      distanceText: '1.2 km',
-      timeLabel: 'Há 35 min',
-      reportCount: 1,
-      normalizedX: 0.33,
-      normalizedY: 0.68,
-    ),
-  ];
+  const MapScreen({super.key, required this.reports});
 
   @override
   State<MapScreen> createState() => _MapScreenState();

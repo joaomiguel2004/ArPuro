@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../report/domain/report_models.dart';
+import '../../report/presentation/report_providers.dart';
 
-class ReportDetailSheet extends StatelessWidget {
+class ReportDetailSheet extends ConsumerWidget {
   final MapReport report;
 
   const ReportDetailSheet({super.key, required this.report});
@@ -15,9 +17,39 @@ class ReportDetailSheet extends StatelessWidget {
     );
   }
 
+  Future<void> _confirm(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.of(context).pop();
+    await ref.read(reportRepositoryProvider).confirm(report.id);
+    await ref.read(confirmedReportsProvider.notifier).add(report.id);
+    messenger?.showSnackBar(
+      const SnackBar(content: Text('Obrigado! Sua confirmação foi registrada.')),
+    );
+  }
+
+  Future<void> _resolve(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.of(context).pop();
+    await ref.read(reportRepositoryProvider).markResolved(report.id);
+    messenger?.showSnackBar(
+      const SnackBar(content: Text('Foco marcado como resolvido.')),
+    );
+  }
+
+  static ButtonStyle _actionStyle(Color color) => OutlinedButton.styleFrom(
+    foregroundColor: color,
+    side: BorderSide(color: color.withValues(alpha: 0.4)),
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final color = report.category.markerColor;
+    final alreadyConfirmed =
+        ref.watch(confirmedReportsProvider).asData?.value.contains(report.id) ??
+        false;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -134,7 +166,59 @@ class ReportDetailSheet extends StatelessWidget {
               ],
             ),
           ),
+          if (report.isPendingSync) ...[
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Icon(
+                  Icons.cloud_upload_outlined,
+                  size: 14,
+                  color: AppColors.warning,
+                ),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Salva no aparelho. Será enviada quando houver conexão.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: alreadyConfirmed
+                      ? null
+                      : () => _confirm(context, ref),
+                  icon: Icon(
+                    alreadyConfirmed ? Icons.check : Icons.visibility_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    alreadyConfirmed ? 'Confirmado' : 'Eu também vi isso',
+                  ),
+                  style: _actionStyle(AppColors.primary),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _resolve(context, ref),
+                  icon: const Icon(Icons.task_alt, size: 16),
+                  label: const Text('Foi resolvido'),
+                  style: _actionStyle(AppColors.textMain),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(

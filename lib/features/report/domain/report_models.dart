@@ -87,6 +87,9 @@ class MapReport {
   final bool isAnonymous;
   final bool hasPlume;
 
+  /// Salva só no aparelho, aguardando conexão para ir ao Firestore.
+  final bool isPendingSync;
+
   const MapReport({
     required this.id,
     required this.category,
@@ -99,5 +102,6 @@ class MapReport {
     required this.normalizedY,
     this.isAnonymous = true,
     this.hasPlume = false,
+    this.isPendingSync = false,
   });
 }
