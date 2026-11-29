@@ -14,8 +14,8 @@ import '../../index_info/presentation/index_info_screen.dart';
 import '../../map/presentation/map_screen.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
-import '../../report/domain/report_models.dart';
 import '../../report/presentation/new_report_screen.dart';
+import '../../report/presentation/report_providers.dart';
 import '../data/home_location_service.dart';
 import '../domain/air_quality.dart';
 import '../presentation/home_providers.dart';
@@ -37,7 +37,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentNavIndex = 0;
-  final List<MapReport> _mapReports = List.of(MapScreen.defaultMapReports);
   CapturedPhoto? _capturedPhoto;
   Timer? _refreshTimer;
 
@@ -73,9 +72,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  void _handleReportSubmitted(MapReport report) {
+  void _handleReportSubmitted() {
     setState(() {
-      _mapReports.add(report);
       _capturedPhoto = null;
       _currentNavIndex = 0;
     });
@@ -280,7 +278,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ],
                 ),
-                MapScreen(reports: _mapReports),
+                MapScreen(reports: ref.watch(mapReportsProvider)),
                 NewReportScreen(
                   photo: _capturedPhoto,
                   onRetake: _openCamera,

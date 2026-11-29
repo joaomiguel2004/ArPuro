@@ -1,32 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../camera/domain/captured_photo.dart';
+import '../../home/presentation/home_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../domain/pollution_report.dart';
 import '../domain/report_models.dart';
 import '../widgets/anonymous_toggle_card.dart';
 import '../widgets/category_selector.dart';
 import '../widgets/offline_warning_banner.dart';
 import '../widgets/photo_preview_card.dart';
 import '../widgets/report_success_dialog.dart';
+import 'report_providers.dart';
 
 class NewReportScreen extends ConsumerStatefulWidget {
   final CapturedPhoto? photo;
   final VoidCallback? onRetake;
-  final ValueChanged<MapReport>? onReportSubmitted;
-
-  /// Exibe o estado offline (pill "Offline" + aviso de envio posterior).
-  /// Ainda não está ligado a uma detecção real de conectividade nem a uma
-  /// fila local ou ao envio para o Firestore nesta versão.
-  final bool isOffline;
+  final VoidCallback? onReportSubmitted;
 
   const NewReportScreen({
     super.key,
     this.photo,
     this.onRetake,
     this.onReportSubmitted,
-    this.isOffline = false,
   });
 
   @override
@@ -36,36 +34,70 @@ class NewReportScreen extends ConsumerStatefulWidget {
 class _NewReportScreenState extends ConsumerState<NewReportScreen> {
   ReportCategory _selectedCategory = ReportCategory.queimada;
   bool _isAnonymous = true;
+  bool _isSubmitting = false;
+
+  /// GPS da foto; sem ele, a última posição conhecida da Home.
+  ({double latitude, double longitude})? _reportLocation() {
+    final photo = widget.photo;
+    if (photo != null && photo.hasLocation) {
+      return (latitude: photo.latitude!, longitude: photo.longitude!);
+    }
+    final home = ref.read(homeLocationProvider).asData?.value;
+    if (home == null) return null;
+    return (latitude: home.latitude, longitude: home.longitude);
+  }
 
   Future<void> _handleSubmit() async {
-    final report = MapReport(
-      id: 'user-${DateTime.now().millisecondsSinceEpoch}',
-      category: _selectedCategory,
-      title: 'Nova denúncia: ${_selectedCategory.label}',
-      neighborhood: 'Sua região atual',
-      distanceText: '100m',
-      timeLabel: 'Agora',
-      reportCount: 1,
-      normalizedX: 0.60,
-      normalizedY: 0.50,
-      isAnonymous: _isAnonymous,
-      hasPlume: _selectedCategory == ReportCategory.queimada,
-    );
+    if (_isSubmitting) return;
+    final location = _reportLocation();
+    if (location == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível obter sua localização. Ative o GPS e tente de novo.',
+          ),
+        ),
+      );
+      return;
+    }
 
-    final gain = await ref.read(userProfileProvider.notifier).registerReport();
-    if (!mounted) return;
+    setState(() => _isSubmitting = true);
+    try {
+      // A denúncia é sempre anônima no Firestore: o switch não envia nome
+      // nem UID (escopo, seção 5.1).
+      final reportId = await ref
+          .read(reportRepositoryProvider)
+          .create(
+            NewReportInput(
+              category: _selectedCategory,
+              createdAt: widget.photo?.capturedAt ?? DateTime.now(),
+              latitude: location.latitude,
+              longitude: location.longitude,
+            ),
+          );
+      await ref.read(confirmedReportsProvider.notifier).add(reportId);
 
-    await ReportSuccessDialog.show(context, gain: gain);
-    if (!mounted) return;
+      final gain = await ref
+          .read(userProfileProvider.notifier)
+          .registerReport();
+      if (!mounted) return;
 
-    widget.onReportSubmitted?.call(report);
+      await ReportSuccessDialog.show(context, gain: gain);
+      if (!mounted) return;
+
+      widget.onReportSubmitted?.call();
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isOffline = ref.watch(isOnlineProvider).asData?.value == false;
+
     return Column(
       children: [
-        widget.isOffline ? const _OfflinePill() : const _LocationAttachedPill(),
+        isOffline ? const _OfflinePill() : const _LocationAttachedPill(),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
@@ -92,7 +124,7 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                if (widget.isOffline) ...[
+                if (isOffline) ...[
                   const OfflineWarningBanner(),
                   const SizedBox(height: 16),
                 ],
@@ -116,7 +148,7 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton.icon(
-                    onPressed: _handleSubmit,
+                    onPressed: _isSubmitting ? null : _handleSubmit,
                     icon: const Icon(Icons.send_outlined, size: 18),
                     label: const Text(
                       'Enviar para a Comunidade',
