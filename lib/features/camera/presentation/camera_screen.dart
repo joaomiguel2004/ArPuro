@@ -47,6 +47,8 @@ class _CameraScreenState extends State<CameraScreen>
   _CameraStatus _status = _CameraStatus.loading;
   bool _flashOn = false;
   bool _isCapturing = false;
+  int _startGeneration = 0;
+  bool _isStarting = false;
 
   GpsStatus _gpsStatus = GpsStatus.searching;
   late final Future<GeoPoint?> _locationFuture;
@@ -74,8 +76,14 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A câmera precisa ser liberada quando o app vai para segundo plano.
-    if (state == AppLifecycleState.inactive) {
+    // A câmera precisa ser liberada quando o app sai da tela. Não usamos
+    // `inactive`: o pedido de permissão da câmera e do GPS deixa o app
+    // inactive no meio da inicialização, e fechar a câmera nessa hora fazia
+    // a primeira abertura terminar em "Câmera indisponível".
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _startGeneration++; // cancela uma inicialização em andamento
+      _isStarting = false;
       final controller = _controller;
       if (controller == null) return;
       setState(() {
@@ -85,6 +93,7 @@ class _CameraScreenState extends State<CameraScreen>
       controller.dispose();
     } else if (state == AppLifecycleState.resumed &&
         _controller == null &&
+        !_isStarting &&
         _cameras.isNotEmpty) {
       _startController(_cameraIndex);
     }
@@ -108,6 +117,10 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _startController(int index) async {
+    // Só a inicialização mais recente pode assumir a câmera; as anteriores
+    // se descartam ao terminar, para nunca haver dois controllers abertos.
+    final generation = ++_startGeneration;
+    _isStarting = true;
     final previous = _controller;
     setState(() {
       _controller = null;
@@ -127,7 +140,8 @@ class _CameraScreenState extends State<CameraScreen>
       await _applyFlash(controller);
     } on CameraException catch (e) {
       await controller.dispose();
-      if (!mounted) return;
+      if (!mounted || generation != _startGeneration) return;
+      _isStarting = false;
       const deniedCodes = {
         'CameraAccessDenied',
         'CameraAccessDeniedWithoutPrompt',
@@ -141,10 +155,11 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
 
-    if (!mounted) {
+    if (!mounted || generation != _startGeneration) {
       await controller.dispose();
       return;
     }
+    _isStarting = false;
     setState(() {
       _controller = controller;
       _status = _CameraStatus.ready;
