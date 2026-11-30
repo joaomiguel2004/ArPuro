@@ -162,8 +162,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Confirmado'), findsOneWidget);
 
-    // "Foi resolvido" tira o foco do mapa
+    // Um voto "Foi resolvido" não basta: o foco continua no mapa
     await tester.tap(find.text('Foi resolvido'));
+    await tester.pumpAndSettle();
+    expect(repository.resolutionVotes.single.reportId, 'fire-1');
+    expect(repository.reports.first.isResolved, isFalse);
+    expect(find.text('13'), findsOneWidget);
+
+    // Não deixa votar de novo no mesmo aparelho
+    await tester.tap(find.text('Atenção na Região'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voto registrado'), findsOneWidget);
+    expect(
+      find.text('1 de 3 pessoas disseram que já foi resolvido.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+
+    // Com o terceiro voto, o foco sai do mapa
+    repository.voteResolvedByOthers('fire-1', times: 2);
     await tester.pumpAndSettle();
     expect(repository.reports.first.isResolved, isTrue);
     expect(find.text('13'), findsNothing);

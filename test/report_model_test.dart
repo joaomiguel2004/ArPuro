@@ -55,6 +55,20 @@ void main() {
     expect(report.isPendingSync, isTrue);
   });
 
+  test('foco só é resolvido com 3 votos "Foi resolvido"', () {
+    PollutionReport? withVotes(Object? votes) =>
+        ReportModel.fromDocument('abc', {
+          ...ReportModel.newDocument(input),
+          'votosResolucao': votes,
+        });
+
+    expect(withVotes(null)!.resolutionVotes, 0);
+    expect(withVotes(2)!.resolutionVotes, 2);
+    expect(withVotes(2)!.isResolved, isFalse);
+    expect(withVotes(3)!.isResolved, isTrue);
+    expect(withVotes('x')!.resolutionVotes, 0);
+  });
+
   test('documento inválido é ignorado em vez de quebrar o mapa', () {
     expect(ReportModel.fromDocument('x', {'tipoPoluicao': 'outro'}), isNull);
     expect(

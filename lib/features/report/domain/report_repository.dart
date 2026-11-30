@@ -24,8 +24,10 @@ abstract interface class ReportRepository {
   /// "Eu também vi isso": soma uma confirmação.
   Future<void> confirm(String reportId);
 
-  /// Sinaliza o foco como resolvido.
-  Future<void> markResolved(String reportId);
+  /// "Foi resolvido": soma 1 em `votosResolucao`. O foco só sai do mapa
+  /// com [PollutionReport.resolutionVoteLimit] votos de sessões diferentes.
+  /// [sessionUid] só gera o hash que impede voto repetido; não é gravado.
+  Future<void> voteResolved(String reportId, {required String sessionUid});
 
   /// "Denunciar foto": soma 1 em `denunciasFoto`. [sessionUid] é o UID
   /// anônimo, usado só para gerar o hash que impede denúncia repetida; ele

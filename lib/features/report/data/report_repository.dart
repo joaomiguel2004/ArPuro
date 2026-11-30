@@ -121,15 +121,25 @@ class FirestoreReportRepository implements ReportRepository {
   }
 
   @override
-  Future<void> markResolved(String reportId) async {
-    _sync(
-      _reports.doc(reportId).update({
-        'status': ReportStatus.resolvida.name,
-        'resolvidaEm': FieldValue.serverTimestamp(),
-      }),
-      'resolver $reportId',
-    );
+  Future<void> voteResolved(
+    String reportId, {
+    required String sessionUid,
+  }) async {
+    final report = _reports.doc(reportId);
+    // Mesmo esquema da denúncia de foto: registro anônimo + o +1 no mesmo
+    // lote, e as regras recusam um segundo voto da mesma sessão.
+    final batch = _firestore.batch()
+      ..set(
+        report.collection(resolutionVotesSubcollection).doc(
+          sessionHashId(sessionUid, reportId),
+        ),
+        <String, Object?>{},
+      )
+      ..update(report, {'votosResolucao': FieldValue.increment(1)});
+    _sync(batch.commit(), 'votar resolução de $reportId');
   }
+
+  static const resolutionVotesSubcollection = 'votos_resolucao';
 
   @override
   Future<void> flagPhoto(String reportId, {required String sessionUid}) async {
@@ -139,7 +149,7 @@ class FirestoreReportRepository implements ReportRepository {
     final batch = _firestore.batch()
       ..set(
         report.collection(photoFlagsSubcollection).doc(
-          photoFlagId(sessionUid, reportId),
+          sessionHashId(sessionUid, reportId),
         ),
         <String, Object?>{},
       )
@@ -150,8 +160,8 @@ class FirestoreReportRepository implements ReportRepository {
   static const photoFlagsSubcollection = 'sinalizacoes_foto';
 
   /// SHA-256 de "uid/denúncia" em hexadecimal: o mesmo cálculo das regras
-  /// (`flagIdFor`). Não dá para voltar ao UID a partir dele.
-  static String photoFlagId(String sessionUid, String reportId) =>
+  /// (`sessionHashFor`). Não dá para voltar ao UID a partir dele.
+  static String sessionHashId(String sessionUid, String reportId) =>
       sha256.convert(utf8.encode('$sessionUid/$reportId')).toString();
 
   void _sync(Future<void> write, String action) {

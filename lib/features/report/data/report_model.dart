@@ -65,6 +65,10 @@ class ReportModel {
       photoModeration:
           PhotoModeration.values.asNameMap()[data['fotoModeracao']] ??
           PhotoModeration.pendente,
+      resolutionVotes: switch (data['votosResolucao']) {
+        final int votes when votes > 0 => votes,
+        _ => 0,
+      },
       status: ReportStatus.values.asNameMap()[data['status']] ??
           ReportStatus.ativa,
       isPendingSync: isPendingSync,

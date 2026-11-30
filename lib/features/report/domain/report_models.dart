@@ -83,6 +83,10 @@ class MapReport {
   final String timeLabel;
   final int reportCount;
 
+  /// Votos "Foi resolvido" recebidos (o foco sai do mapa com
+  /// [PollutionReport.resolutionVoteLimit]).
+  final int resolutionVotes;
+
   /// Coordenadas reais do foco (GPS da foto), usadas pelo `flutter_map`.
   final double latitude;
   final double longitude;
@@ -108,6 +112,7 @@ class MapReport {
     required this.distanceText,
     required this.timeLabel,
     this.reportCount = 1,
+    this.resolutionVotes = 0,
     required this.latitude,
     required this.longitude,
     this.isAnonymous = true,
@@ -131,6 +136,7 @@ class MapReport {
       other.distanceText == distanceText &&
       other.timeLabel == timeLabel &&
       other.reportCount == reportCount &&
+      other.resolutionVotes == resolutionVotes &&
       other.latitude == latitude &&
       other.longitude == longitude &&
       other.isAnonymous == isAnonymous &&
@@ -146,6 +152,7 @@ class MapReport {
     id,
     category,
     reportCount,
+    resolutionVotes,
     latitude,
     longitude,
     timeLabel,

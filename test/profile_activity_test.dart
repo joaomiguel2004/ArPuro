@@ -84,8 +84,14 @@ void main() {
     ]);
     expect(notifications.first.title, 'Você subiu para o nível 2!');
 
-    // Resolução também avisa.
-    await repository.markResolved(id);
+    // Resolução também avisa, mas só com 3 votos "Foi resolvido".
+    repository.voteResolvedByOthers(id, times: 2);
+    await pumpEventQueue();
+    expect(
+      container.read(profileNotificationsProvider).requireValue,
+      hasLength(3),
+    );
+    repository.voteResolvedByOthers(id);
     await pumpEventQueue();
     notifications = container.read(profileNotificationsProvider).requireValue;
     expect(notifications.first.kind, ProfileNotificationKind.reportResolved);

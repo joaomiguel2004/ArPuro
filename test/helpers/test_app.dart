@@ -200,10 +200,24 @@ class FakeReportRepository implements ReportRepository {
     (r) => r.copyWithForTest(photoFlags: r.photoFlags + times),
   );
 
+  final List<({String reportId, String sessionUid})> resolutionVotes = [];
+
   @override
-  Future<void> markResolved(String reportId) async => _update(
+  Future<void> voteResolved(
+    String reportId, {
+    required String sessionUid,
+  }) async {
+    resolutionVotes.add((reportId: reportId, sessionUid: sessionUid));
+    _update(
+      reportId,
+      (r) => r.copyWithForTest(resolutionVotes: r.resolutionVotes + 1),
+    );
+  }
+
+  /// Simula outras pessoas tocando em "Foi resolvido".
+  void voteResolvedByOthers(String reportId, {int times = 1}) => _update(
     reportId,
-    (r) => r.copyWithForTest(status: ReportStatus.resolvida),
+    (r) => r.copyWithForTest(resolutionVotes: r.resolutionVotes + times),
   );
 
   void _update(
@@ -223,6 +237,7 @@ extension on PollutionReport {
     String? photoUrl,
     bool? exifRemoved,
     int? photoFlags,
+    int? resolutionVotes,
   }) => PollutionReport(
     id: id,
     category: category,
@@ -234,6 +249,7 @@ extension on PollutionReport {
     exifRemoved: exifRemoved ?? this.exifRemoved,
     confirmations: confirmations ?? this.confirmations,
     status: status ?? this.status,
+    resolutionVotes: resolutionVotes ?? this.resolutionVotes,
     photoFlags: photoFlags ?? this.photoFlags,
     photoModeration: photoModeration,
   );
