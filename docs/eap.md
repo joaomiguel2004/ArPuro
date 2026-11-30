@@ -45,7 +45,7 @@ flowchart TD
     F --> F3[5.3 CRUD de denúncias]
     F --> F4[5.4 Upload de fotos]
     F --> F5[5.5 Sincronização offline]
-    F --> F6[5.6 Google Maps]
+    F --> F6[5.6 Mapa OpenStreetMap]
     F --> F7[5.7 Alertas, histórico e PDF]
     F --> F8[5.8 Perfil local e XP]
 
@@ -77,29 +77,29 @@ flowchart TD
 | **3** | **Infraestrutura** | | |
 | 3.1 | Projeto Flutter em camadas | Estrutura `lib/features/<feature>/{data,domain,presentation,widgets}` | Concluído |
 | 3.2 | Tema e identidade visual | `AppColors` e `AppTheme` em modo claro e alto contraste | Concluído |
-| 3.3 | Configuração do Firebase | `flutterfire configure`, `firebase_options.dart` e inicialização | Pendente |
-| 3.4 | Gerenciamento de estado | Riverpod (`ProviderScope` configurado; providers por feature) | Em andamento |
+| 3.3 | Configuração do Firebase | `flutterfire configure`, `firebase_options.dart` e inicialização | Concluído |
+| 3.4 | Gerenciamento de estado | Riverpod (`ProviderScope` configurado; providers por feature) | Concluído |
 | **4** | **Interface** | | |
-| 4.1 | Splash com entrada anônima | Splash concluída; falta chamar a autenticação anônima ao abrir. Não há tela de login, pois o app é anônimo (`docs/escopo.md`, seção 5.1) | Em andamento |
+| 4.1 | Splash com entrada anônima | Splash que chama a autenticação anônima ao abrir. Não há tela de login, pois o app é anônimo (`docs/escopo.md`, seção 5.1) | Concluído |
 | 4.2 | Home - Semáforo | Semáforo AQI, card de saúde e modal do índice | Concluído |
 | 4.3 | Mapa de focos | Marcadores, filtros, busca e detalhe do foco | Concluído |
 | 4.4 | Câmera e Nova Denúncia | Câmera, GPS, categoria, anonimato, modal de sucesso e estado offline | Concluído |
 | 4.5 | Saúde | Check-in respiratório, alerta e previsão sazonal, recomendações | Concluído |
-| 4.6 | Perfil local | Cartão com nome, nível e XP; estatísticas; perfil de saúde, notificações, modo anônimo e exportação. Tela pronta, mas ainda com nome e XP fixos no código | Em andamento |
+| 4.6 | Perfil local | Cartão com nome, nível e XP; estatísticas de denúncias e validações; avisos no sino; perfil de saúde, notificações e modo anônimo. Falta a exportação | Em andamento |
 | **5** | **Funcionalidades** | | |
-| 5.1 | Autenticação anônima | `signInAnonymously()` do Firebase Auth, sem login nem dado pessoal; UID usado só nas regras de segurança e nas preferências, nunca nas denúncias | Pendente |
-| 5.2 | API de qualidade do ar e cache | HTTP + JSON, timeout de 10 s, cache com validade e aviso "Desatualizado" | Pendente |
-| 5.3 | CRUD de denúncias | Criar, listar e confirmar/resolver denúncias no Firestore | Pendente |
-| 5.4 | Upload de fotos | Compressão, remoção do EXIF e envio ao Firebase Storage com loading | Pendente |
-| 5.5 | Sincronização offline | Fila local de denúncias e envio quando houver conexão | Pendente |
-| 5.6 | Google Maps | Mapa real, marcadores coloridos e agrupamento | Pendente |
-| 5.7 | Alertas, histórico e PDF | Alertas de piora, favoritos, histórico, gráficos e exportação | Pendente |
-| 5.8 | Perfil local e XP | Nome padrão "Usuário" editável, XP e nível por denúncia e contadores, tudo salvo só no aparelho com `shared_preferences` | Pendente |
+| 5.1 | Autenticação anônima | `signInAnonymously()` do Firebase Auth, sem login nem dado pessoal; UID usado só nas regras de segurança e nas preferências, nunca nas denúncias | Concluído |
+| 5.2 | API de qualidade do ar e cache | HTTP + JSON, timeout de 10 s, cache com validade e aviso "Desatualizado" | Concluído |
+| 5.3 | CRUD de denúncias | Criar, listar e confirmar/resolver denúncias no Firestore | Concluído |
+| 5.4 | Upload de fotos | Compressão, remoção do EXIF e envio ao Cloud Firestore (coleção `fotos_denuncias`, custo zero); moderação das fotos (`docs/moderacao.md`) | Concluído |
+| 5.5 | Sincronização offline | Fila local de denúncias e envio quando houver conexão | Concluído |
+| 5.6 | Mapa OpenStreetMap | Mapa real com `flutter_map` (substitui o Google Maps por custo zero), marcadores coloridos, agrupamento, localização, busca de bairros e vento | Concluído |
+| 5.7 | Alertas, histórico e PDF | Alerta de ar crítico concluído; faltam favoritos, histórico, gráficos e exportação | Em andamento |
+| 5.8 | Perfil local e XP | Nome padrão "Usuário" editável, XP e nível por denúncia e por validação, contadores e avisos, tudo salvo só no aparelho com `shared_preferences` | Concluído |
 | **6** | **Qualidade** | | |
-| 6.1 | Testes automatizados | Testes de widget e de unidade (mínimo de três) | Em andamento |
+| 6.1 | Testes automatizados | Testes de widget e de unidade (mínimo de três); 64 testes passando | Concluído |
 | 6.2 | Testes no emulador | Execução do app completo no Android | Contínuo |
 | 6.3 | Correção de bugs | Inclui erros de código gerado por IA | Contínuo |
 | **7** | **Entrega Final** | | |
-| 7.1 | Revisão da documentação | Conferência de todos os itens da avaliação | Pendente |
+| 7.1 | Revisão da documentação | Conferência de todos os itens da avaliação | Em andamento |
 | 7.2 | Apresentação | Slides e roteiro da defesa oral | Pendente |
 | 7.3 | Entrega do repositório | Link postado no Teams | Pendente |

@@ -11,7 +11,7 @@ O código é desenvolvido em branches de cada integrante, integrado na branch `d
 | 1 | Até 10/11 | Modelagem técnica do aplicativo | Concluída |
 | 2 | Até 17/11 | Estrutura do projeto e telas principais | Concluída |
 | 3 | Até 24/11 | Firebase com acesso anônimo, API de qualidade do ar e documentação de planejamento | Concluída |
-| 4 | Até 01/12 | Funcionalidades do aditivo, testes e entrega final | Planejada |
+| 4 | Até 01/12 | Funcionalidades do aditivo, testes e entrega final | Em andamento |
 
 ---
 
@@ -77,21 +77,30 @@ O código é desenvolvido em branches de cada integrante, integrado na branch `d
 
 ---
 
-## Sprint 4 — Até 01/12 · Planejada
+## Sprint 4 — Até 01/12 · Em andamento
 
 **Objetivo:** concluir as funcionalidades do aditivo, garantir a qualidade e preparar a entrega final.
 
-| Entrega | Item da avaliação |
-| :--- | :---: |
-| CRUD de denúncias no Firestore (criar, listar, confirmar e marcar como resolvida) | a) iv |
-| Compressão da foto, remoção do EXIF e upload ao Firebase Storage com loading | Aditivo |
-| Fila offline-first de denúncias e detecção de conexão | Aditivo |
-| Google Maps com marcadores coloridos e agrupamento de focos | Aditivo |
-| Favoritos, histórico diário, gráficos e alertas de piora | Aditivo |
-| Exportação dos dados em PDF | Aditivo |
-| Revisão e ampliação dos testes automatizados (mínimo de três) | Aditivo |
-| Revisão final da documentação, README e CHANGELOG | b), c) ii |
-| Apresentação para a defesa em 02/12 | Observação 2 |
+| Entrega | Item da avaliação | Responsável | Commit | Status |
+| :--- | :---: | :--- | :---: | :---: |
+| CRUD de denúncias no Firestore (criar, listar, confirmar e marcar como resolvida), com regras de segurança e suporte offline | a) iv | Rian Vinícius | `8796bc6` | Concluída |
+| Correção da câmera ao conceder a permissão no primeiro uso | Aditivo | Rian Vinícius | `f7a2ef9` | Concluída |
+| Guias de saúde (RF10), alerta de ar crítico (RF12), remoção do EXIF (RNF02), fila offline com envio só no Wi-Fi (RNF04) e previsão sazonal com dados reais | Aditivo | William Estevam | `fbb5b83`, `0c338ed`, `298d270` | Concluída |
+| Compressão da foto e envio em segundo plano; foto guardada no Cloud Firestore em vez do Firebase Storage (custo zero, ver `docs/escopo.md`, seção 5.2) | Aditivo | João Miguel | — | Concluída |
+| Mapa real com OpenStreetMap (`flutter_map`) no lugar do Google Maps: marcadores coloridos, agrupamento de focos, localização do usuário, busca de bairros e vento atual | Aditivo | João Miguel | — | Concluída |
+| Otimização do mapa para aparelhos de entrada (RNF03: marcadores em até 3 s) | Aditivo | João Miguel | — | Concluída (falta medir em aparelho real) |
+| Foto no detalhe do foco e moderação das fotos (denúncia pela comunidade, foto embaçada e revisão da equipe, ver `docs/moderacao.md`) | Aditivo | João Miguel | — | Concluída |
+| Perfil integrado: XP por denúncia e por validação, validações feitas e recebidas, avisos no sino | Aditivo | João Miguel | — | Concluída |
+| Favoritos, histórico diário e gráficos | Aditivo | — | — | Pendente |
+| Filtro do mapa por intervalo de tempo (RF11) | Aditivo | — | — | Pendente |
+| Exportação dos dados em PDF | Aditivo | — | — | Pendente |
+| Revisão e ampliação dos testes automatizados (mínimo de três) | Aditivo | Todos | — | Concluída (64 testes passando) |
+| Revisão final da documentação, README e CHANGELOG | b), c) ii | João Miguel (documentação) | — | Em andamento |
+| Apresentação para a defesa em 02/12 | Observação 2 | — | — | Pendente |
+
+**Resultado parcial:** as denúncias são gravadas no Firestore e aparecem em tempo real em um mapa real do OpenStreetMap, nas coordenadas do GPS. A foto é comprimida, limpa de EXIF e enviada ao Firestore em segundo plano, sem atrasar o envio da denúncia. O detalhe do foco mostra a foto embaçada, que pode ser denunciada pela comunidade; com 3 denúncias ela some para todos até a revisão da equipe. O perfil ganha XP por denúncia, por validação feita e por confirmação recebida, e avisa no sino quando uma denúncia é confirmada ou resolvida.
+
+**Mudanças de planejamento:** para manter o custo zero (plano gratuito Spark), o Google Maps foi trocado pelo OpenStreetMap e o Firebase Storage pelo Cloud Firestore. As regras de segurança do Firestore foram ampliadas para as fotos e para a moderação e testadas no emulador do Firebase.
 
 ---
 

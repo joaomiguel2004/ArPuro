@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/auth/anonymous_auth_service.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/utils/geo_distance.dart';
 import '../../home/presentation/home_providers.dart';
+import '../../map/presentation/map_location_providers.dart';
 import '../data/report_media_repository.dart';
 import '../data/report_repository.dart';
 import '../domain/pollution_report.dart';
@@ -86,6 +89,14 @@ final reportMediaSyncControllerProvider = Provider<void>((ref) {
   }
 });
 
+/// Bytes da foto de uma denúncia (coleção `fotos_denuncias`). Só é lida ao
+/// abrir o detalhe e é descartada quando ele fecha.
+final reportPhotoProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>(
+      (ref, photoRef) =>
+          ref.watch(reportMediaRepositoryProvider).loadPhoto(photoRef),
+    );
+
 final reportsProvider = StreamProvider<List<PollutionReport>>(
   (ref) => ref.watch(reportRepositoryProvider).watchReports(),
 );
@@ -93,13 +104,53 @@ final reportsProvider = StreamProvider<List<PollutionReport>>(
 /// Centro de Aracaju, usado quando a localização do usuário não está pronta.
 const _fallbackCenter = (latitude: -10.9472, longitude: -37.0731);
 
+/// Posição do usuário para centralizar o mapa e medir distâncias. Enquanto o
+/// GPS não responde, usa o centro de Aracaju.
+/// Centro do mapa: de onde as distâncias são medidas.
+/// [accuracyMeters] é a margem de erro da posição, quando conhecida.
+typedef MapCenter = ({
+  double latitude,
+  double longitude,
+  bool isUserLocation,
+  double? accuracyMeters,
+});
+
+/// Usa, nesta ordem: a posição precisa pedida pelo mapa, a posição da Home
+/// (baixa precisão, já disponível ao abrir o app) e, sem nenhuma das duas,
+/// o centro de Aracaju.
+final mapCenterProvider = Provider<MapCenter>((ref) {
+  // `valueOrNull` mantém a posição anterior enquanto uma nova é pedida.
+  final precise = ref.watch(mapUserPositionProvider).valueOrNull;
+  if (precise != null) {
+    return (
+      latitude: precise.latitude,
+      longitude: precise.longitude,
+      isUserLocation: true,
+      accuracyMeters: precise.accuracyMeters,
+    );
+  }
+  final home = ref.watch(homeLocationProvider).valueOrNull;
+  if (home != null) {
+    return (
+      latitude: home.latitude,
+      longitude: home.longitude,
+      isUserLocation: true,
+      accuracyMeters: null,
+    );
+  }
+  return (
+    latitude: _fallbackCenter.latitude,
+    longitude: _fallbackCenter.longitude,
+    isUserLocation: false,
+    accuracyMeters: null,
+  );
+});
+
 /// Denúncias ativas prontas para o mapa, relativas à posição do usuário.
 final mapReportsProvider = Provider<List<MapReport>>((ref) {
   final reports = ref.watch(reportsProvider).asData?.value ?? const [];
-  final location = ref.watch(homeLocationProvider).asData?.value;
-  final center = location == null
-      ? _fallbackCenter
-      : (latitude: location.latitude, longitude: location.longitude);
+  final position = ref.watch(mapCenterProvider);
+  final center = (latitude: position.latitude, longitude: position.longitude);
   final now = DateTime.now();
 
   return [
@@ -119,7 +170,6 @@ MapReport toMapReport(
     report.latitude,
     report.longitude,
   );
-  final position = _projectOnSimulatedMap(report, center);
   return MapReport(
     id: report.id,
     category: report.category,
@@ -128,11 +178,13 @@ MapReport toMapReport(
     distanceText: formatDistance(meters),
     timeLabel: formatElapsed(now.difference(report.createdAt)),
     reportCount: report.confirmations,
-    normalizedX: position.x,
-    normalizedY: position.y,
+    latitude: report.latitude,
+    longitude: report.longitude,
     hasPlume: report.category == ReportCategory.queimada,
     photoUrl: report.photoUrl,
     exifRemoved: report.exifRemoved,
+    isPhotoHidden: report.isPhotoHidden,
+    canFlagPhoto: report.canFlagPhoto,
     isPendingSync: report.isPendingSync,
   );
 }
@@ -160,21 +212,6 @@ String _titleFor(ReportCategory category) => switch (category) {
 String _coordinatesLabel(double lat, double lng) =>
     '${lat.toStringAsFixed(3)}, ${lng.toStringAsFixed(3)}';
 
-/// O mapa ainda é simulado (`MapCanvas`): posiciona o foco em relação ao
-/// ponto do usuário, que fica em (0.56, 0.44). ~2,2 km cabem na largura.
-/// Será substituído pelas coordenadas reais com o Google Maps.
-({double x, double y}) _projectOnSimulatedMap(
-  PollutionReport report,
-  ({double latitude, double longitude}) center,
-) {
-  const degreesAcross = 0.02;
-  double clamp(double value) => value.clamp(0.08, 0.92);
-  return (
-    x: clamp(0.56 + (report.longitude - center.longitude) / degreesAcross),
-    y: clamp(0.44 - (report.latitude - center.latitude) / degreesAcross),
-  );
-}
-
 /// Ids das denúncias que este aparelho criou ou já confirmou, para não
 /// confirmar duas vezes. Fica só no aparelho, nunca vai para o Firestore.
 class ConfirmedReportsNotifier extends AsyncNotifier<Set<String>> {
@@ -194,4 +231,36 @@ class ConfirmedReportsNotifier extends AsyncNotifier<Set<String>> {
 final confirmedReportsProvider =
     AsyncNotifierProvider<ConfirmedReportsNotifier, Set<String>>(
       ConfirmedReportsNotifier.new,
+    );
+
+/// Fotos que este aparelho já denunciou (só no aparelho, para esconder o
+/// botão; as regras do Firestore também recusam a repetição).
+class FlaggedPhotosNotifier extends AsyncNotifier<Set<String>> {
+  static const _key = 'flagged_photo_report_ids';
+
+  @override
+  Future<Set<String>> build() async {
+    final preferences = await SharedPreferences.getInstance();
+    return (preferences.getStringList(_key) ?? const []).toSet();
+  }
+
+  /// Envia a denúncia da foto. Retorna `false` sem sessão anônima (sem
+  /// internet desde a abertura do app).
+  Future<bool> flag(String reportId) async {
+    final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
+    if (uid == null) return false;
+    await ref
+        .read(reportRepositoryProvider)
+        .flagPhoto(reportId, sessionUid: uid);
+    final updated = {...state.asData?.value ?? await future, reportId};
+    state = AsyncData(updated);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(_key, updated.toList());
+    return true;
+  }
+}
+
+final flaggedPhotosProvider =
+    AsyncNotifierProvider<FlaggedPhotosNotifier, Set<String>>(
+      FlaggedPhotosNotifier.new,
     );

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:arpuro/features/map/presentation/map_location_providers.dart';
+import 'package:arpuro/features/map/presentation/map_providers.dart';
 import 'package:arpuro/core/auth/anonymous_auth_service.dart';
 import 'package:arpuro/core/network/connectivity_provider.dart';
 import 'package:arpuro/core/utils/exif_sanitizer.dart';
@@ -12,7 +14,6 @@ import 'package:arpuro/features/report/data/local_photo_store.dart';
 import 'package:arpuro/features/report/data/report_media_repository.dart';
 import 'package:arpuro/features/report/presentation/report_providers.dart';
 import 'package:camera/camera.dart' show XFile;
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,9 @@ class _InMemoryPhotoStore implements LocalPhotoStore {
   Future<void> delete(String reportId) async => data.remove(reportId);
 
   @override
+  Future<List<String>> listIds() async => data.keys.toList();
+
+  @override
   Future<Uint8List?> read(String reportId) async => data[reportId];
 
   @override
@@ -37,8 +41,7 @@ class _InMemoryPhotoStore implements LocalPhotoStore {
 class _TestableMediaRepository extends FirebaseReportMediaRepository {
   final List<String> uploads = [];
 
-  _TestableMediaRepository({required super.store})
-    : super(storage: _UnusedStorage());
+  _TestableMediaRepository({required super.store});
 
   @override
   Future<String> uploadPreparedPhoto({
@@ -48,11 +51,6 @@ class _TestableMediaRepository extends FirebaseReportMediaRepository {
     uploads.add(reportId);
     return 'https://example.test/$reportId.jpg';
   }
-}
-
-class _UnusedStorage implements FirebaseStorage {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Uint8List _sampleJpegWithExif() {
@@ -130,6 +128,12 @@ void main() {
             ),
             reportRepositoryProvider.overrideWithValue(reports),
             reportMediaRepositoryProvider.overrideWithValue(mediaRepo),
+            mapTilesEnabledProvider.overrideWithValue(false),
+            windDataSourceProvider.overrideWithValue(FakeWindDataSource()),
+            preciseLocationSourceProvider.overrideWithValue(
+              FakePreciseLocation(),
+            ),
+            placeSearchDataSourceProvider.overrideWithValue(FakePlaceSearch()),
             riskAlertServiceProvider.overrideWithValue(riskAlerts),
             isOnlineProvider.overrideWith((ref) => Stream.value(true)),
             isWifiProvider.overrideWith((ref) async* {
@@ -155,10 +159,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.camera_alt_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Sem EXIF'), findsOneWidget);
-      expect(
-        find.textContaining('Sem Wi-Fi no momento'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Sem Wi-Fi no momento'), findsOneWidget);
 
       // Envia a denúncia em dados móveis: denúncia vai ao Firestore, foto fica na fila.
       await tester.ensureVisible(find.text('Enviar para a Comunidade'));
@@ -193,10 +194,7 @@ void main() {
 
       expect(mediaRepo.pendingBytes, isEmpty);
       expect(mediaRepo.uploadedBytes.keys, ['new-1']);
-      expect(
-        reports.reports.first.photoUrl,
-        'https://example.test/denuncias_focos/new-1.jpg',
-      );
+      expect(reports.reports.first.photoUrl, 'fotos_denuncias/new-1');
     },
   );
 }

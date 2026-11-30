@@ -1,16 +1,39 @@
 /// Perfil do usuário guardado apenas no aparelho (RNF02 — privacidade).
+///
+/// Os IDs das denúncias enviadas ficam só aqui: o Firestore nunca sabe quem
+/// criou cada denúncia, mas o aparelho consegue acompanhar as suas.
 class UserProfile {
   static const defaultName = 'Usuário';
+
+  /// XP por denúncia enviada.
   static const xpPerReport = 50;
+
+  /// XP por "Eu também vi isso" dado em denúncia de outra pessoa.
+  static const xpPerValidation = 10;
+
+  /// XP por pessoa que confirmou uma denúncia sua.
+  static const xpPerReceivedValidation = 5;
 
   final String name;
   final int xp;
   final int reportCount;
 
+  /// Denúncias de outras pessoas que você confirmou.
+  final int validationsGiven;
+
+  /// Confirmações que as suas denúncias receberam de outras pessoas.
+  final int validationsReceived;
+
+  /// IDs das denúncias enviadas por este aparelho.
+  final List<String> myReportIds;
+
   const UserProfile({
     this.name = defaultName,
     this.xp = 0,
     this.reportCount = 0,
+    this.validationsGiven = 0,
+    this.validationsReceived = 0,
+    this.myReportIds = const [],
   });
 
   String get initial {
@@ -28,12 +51,21 @@ class UserProfile {
   /// XP necessário para sair do nível atual (ou o total do último nível).
   int get xpForLevel => level.span;
 
-  UserProfile copyWith({String? name, int? xp, int? reportCount}) =>
-      UserProfile(
-        name: name ?? this.name,
-        xp: xp ?? this.xp,
-        reportCount: reportCount ?? this.reportCount,
-      );
+  UserProfile copyWith({
+    String? name,
+    int? xp,
+    int? reportCount,
+    int? validationsGiven,
+    int? validationsReceived,
+    List<String>? myReportIds,
+  }) => UserProfile(
+    name: name ?? this.name,
+    xp: xp ?? this.xp,
+    reportCount: reportCount ?? this.reportCount,
+    validationsGiven: validationsGiven ?? this.validationsGiven,
+    validationsReceived: validationsReceived ?? this.validationsReceived,
+    myReportIds: myReportIds ?? this.myReportIds,
+  );
 }
 
 class UserLevel {

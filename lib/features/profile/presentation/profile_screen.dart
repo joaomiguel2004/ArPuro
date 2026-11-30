@@ -7,6 +7,7 @@ import '../widgets/stats_grid.dart';
 import '../widgets/health_chips.dart';
 import '../widgets/settings_card.dart';
 import '../widgets/export_button.dart';
+import '../widgets/notifications_sheet.dart';
 import '../domain/user_profile.dart';
 import 'profile_providers.dart';
 
@@ -98,6 +99,8 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  const NotificationsBellButton(),
                 ],
               ),
             ),
@@ -123,6 +126,8 @@ class ProfileScreen extends ConsumerWidget {
                     StatsGrid(
                       reports: profile.reportCount,
                       totalXp: profile.xp,
+                      validationsGiven: profile.validationsGiven,
+                      validationsReceived: profile.validationsReceived,
                     ),
                     const SizedBox(height: 24),
                     const HealthChips(),

@@ -58,6 +58,13 @@ class ReportModel {
       confirmations: confirmations is int && confirmations > 0
           ? confirmations
           : 1,
+      photoFlags: switch (data['denunciasFoto']) {
+        final int flags when flags > 0 => flags,
+        _ => 0,
+      },
+      photoModeration:
+          PhotoModeration.values.asNameMap()[data['fotoModeracao']] ??
+          PhotoModeration.pendente,
       status: ReportStatus.values.asNameMap()[data['status']] ??
           ReportStatus.ativa,
       isPendingSync: isPendingSync,

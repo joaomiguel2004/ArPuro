@@ -8,7 +8,7 @@ A IA foi usada como **ferramenta de apoio**. Todo código gerado foi testado no 
 
 ## 1. Onde a IA foi usada
 
-O código da aplicação foi produzido com apoio de IA nas sprints de **17/11** e **24/11**. A tabela relaciona cada commit ao que foi gerado.
+O código da aplicação foi produzido com apoio de IA nas sprints de **17/11**, **24/11** e **01/12**. A tabela relaciona cada commit ao que foi gerado.
 
 | Commit | Integrante | Ferramenta | O que foi gerado com IA |
 | :---: | :--- | :--- | :--- |
@@ -18,6 +18,7 @@ O código da aplicação foi produzido com apoio de IA nas sprints de **17/11** 
 | `9b27f4f` / `b9eebc5` | Rian Vinícius | Claude Code | Tela de câmera em tela cheia, captura de GPS e horário, integração da foto com a Nova Denúncia; correção do build Android |
 | `1b21cf1` | Manuel Luan | Claude Code | Modal de sucesso com XP após o envio e estado offline da Nova Denúncia |
 | Sprint 3 | João Miguel | Claude Code | Autenticação anônima na splash, perfil local com XP e nível (`shared_preferences`), cache do último índice com timeout de 10 s e correção dos testes para rodar sem rede, GPS e Firebase |
+| Sprint 4 | João Miguel | Claude Code | Mapa real com OpenStreetMap (`flutter_map`, agrupamento, localização, busca no Nominatim, vento da Open-Meteo); otimização do mapa para aparelhos de entrada; fotos no Firestore em vez do Storage; moderação das fotos com regras de segurança testadas no emulador; perfil com validações, XP e avisos |
 
 Fora do código, a IA também apoiou a revisão de textos da documentação. Os diagramas de 10/11 (casos de uso, classes, banco de dados, mapeamento Dart e fluxograma) foram feitos pelo grupo, sem IA.
 
@@ -101,10 +102,15 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 | 2 | O projeto Android gerado usava a **embedding v1**, removida nas versões atuais do Flutter, e o build falhava. | Erro no `flutter run` informando o uso da embedding v1 descontinuada. | Pasta `android/` recriada com `flutter create --platforms=android .`, com `MainActivity` estendendo `io.flutter.embedding.android.FlutterActivity` e Gradle em Kotlin DSL (`.kts`). | `27fa7da` |
 | 3 | A IA sugeriu o pacote `camera` na versão `0.11.x`, que puxa o `camera_android_camerax 0.6.30`. Essa versão não compila em JDKs recentes (`class file for androidx.concurrent.futures.CallbackToFutureAdapter not found`). | O build Android quebrou logo após a integração da câmera. | Leitura do changelog do pacote e atualização para `camera ^0.12.2`, que traz o `camera_android_camerax 0.7.6+1` com a correção. | `b9eebc5` |
 | 4 | A IA gerou as dependências do Firebase no `pubspec.yaml`, mas não a configuração (`firebase_options.dart`, `google-services.json`). Com `Firebase.initializeApp()` ativo, o app fechava ao abrir. | Tela branca e exceção `[core/no-app]` no primeiro teste. | Configuração feita com `flutterfire configure` (gera `firebase_options.dart` e `google-services.json`) e inicialização reativada com `DefaultFirebaseOptions.currentPlatform`. | `3f96c74` |
-| 5 | O mapa gerado pelo Copilot é um **mapa simulado** desenhado com `CustomPaint`, e não o Google Maps exigido pelo aditivo. As posições dos marcadores são proporções da tela, não coordenadas reais. | Revisão do código comparando com o aditivo da Unidade II. | Mantido como protótipo navegável. A troca por `google_maps_flutter` com coordenadas reais e agrupamento de marcadores está na Sprint 4. | `ae986a7` (pendente) |
+| 5 | O mapa gerado pelo Copilot é um **mapa simulado** desenhado com `CustomPaint`, e não o Google Maps exigido pelo aditivo. As posições dos marcadores são proporções da tela, não coordenadas reais. | Revisão do código comparando com o aditivo da Unidade II. | Mantido como protótipo navegável até a Sprint 4, quando foi substituído por um mapa real com coordenadas e agrupamento. Por custo zero, foi usado o OpenStreetMap (`flutter_map`) em vez do `google_maps_flutter`. | `ae986a7`, Sprint 4 |
 | 6 | O estado offline da Nova Denúncia é apenas visual: o parâmetro `isOffline` não está ligado a nenhuma detecção de rede nem a uma fila local. | A própria IA indicou a limitação em comentário no código, e o grupo confirmou na revisão. | Mantido como base de interface. A detecção de conectividade e a fila offline-first entram na Sprint 4. | `1b21cf1` (pendente) |
 | 7 | Os primeiros testes de widget tentavam abrir a câmera e o GPS reais e falhavam no `flutter test`, que não tem acesso a plugins nativos. | Testes quebrando com `MissingPluginException`. | Injeção de dependências: `HomeScreen.openCamera` e `CameraScreen.locationService` recebem versões falsas nos testes. | `9b27f4f` |
 | 8 | Depois da integração com a API, a `HomeScreen` passou a depender do Riverpod e da rede, mas os testes antigos continuaram montando a tela sem `ProviderScope`. Três testes quebraram na `dev`. | `flutter test` falhando com `No ProviderScope found` e chamadas reais ao GPS. | Criado `test/helpers/test_app.dart`, que sobrescreve os providers de localização, da API e da autenticação com versões falsas. | Sprint 3 |
+
+| 9 | Na fila de envio das fotos, dois envios em paralelo liam e regravavam a fila ao mesmo tempo, e um apagava a foto que o outro tinha acabado de colocar. A foto de uma denúncia real nunca chegou ao Firestore. | A denúncia aparecia no mapa sem foto, e a foto continuava só no armazenamento do navegador. | A fila passou a ser alterada uma operação por vez (trava), cada envio remove só as fotos que ele mesmo enviou, e fotos esquecidas no aparelho são reenviadas na próxima abertura. Teste `photo_queue_race_test.dart`. | Sprint 4 |
+| 10 | Depois de colocar o mapa real, o app travava ao abrir a aba Mapa e a mensagem pós-denúncia demorava, porque o envio da foto ao Storage (com timeout de 12 s) bloqueava a tela. | Teste manual no navegador relatado pelo integrante. | O envio da foto passou para segundo plano; o mapa só é criado ao abrir a aba, agrupa os marcadores e reconstrói os pins só quando os dados mudam. | Sprint 4 |
+| 11 | A IA leu o vento com `.value` do Riverpod, que relança o erro quando a API falha, e a tela do mapa quebrava sem internet. | Teste automatizado com a API de vento falhando. | Troca por `valueOrNull`: sem dados, o card mostra "-- km/h". | Sprint 4 |
+| 12 | Ao rodar `dart format` em todas as pastas, a IA reformatou arquivos de outros integrantes que não tinham relação com a tarefa. | `git status` mostrando arquivos alterados que ninguém tinha mexido. | As alterações nesses arquivos foram descartadas; a formatação passou a ser feita só nos arquivos da tarefa. | Sprint 4 |
 
 ### Lições aprendidas
 
@@ -112,6 +118,8 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 - **Revisar o `git status` antes de commitar código gerado.** A IA não sabe quais arquivos são locais da máquina (erro 1).
 - **Dependência adicionada não é funcionalidade pronta.** Pacote no `pubspec.yaml` não significa integração configurada (erro 4).
 - **Comparar a entrega com o aditivo, não só com o protótipo.** A tela pode estar fiel ao design e ainda não cumprir a regra de negócio (erros 5 e 6).
+- **Testar com dados reais e em concorrência.** O erro da fila de fotos não aparecia nos testes com uma denúncia por vez (erro 9).
+- **Revisar o diff antes de commitar.** Ferramentas aplicadas no projeto inteiro mexem em código de outras pessoas (erro 12).
 
 ---
 
@@ -131,15 +139,26 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 | `cupertino_icons` | ^1.0.8 | Ícones padrão do Flutter para iOS. |
 | `http` | ^1.5.0 | Chamadas ao backend de qualidade do ar e leitura do JSON, com timeout de 10 segundos. |
 | `shared_preferences` | ^2.5.6 | Perfil local (nome, XP e nível), último índice de qualidade do ar e última localização, guardados só no aparelho. |
+| `connectivity_plus` | ^7.3.2 | Detecta se há conexão e se ela é Wi-Fi, para a fila offline e o envio das fotos só no Wi-Fi (RNF04). |
+| `flutter_local_notifications` | ^23.0.4 | Notificação local quando o ar fica crítico (RF12), sem servidor de push. |
+| `flutter_image_compress` | ^2.5.1 | Compressão da foto antes do envio, para caber no limite do Firestore e poupar dados móveis. |
+| `path_provider` | ^2.1.6 | Pasta do aparelho onde as fotos ficam guardadas até serem enviadas. |
+| `flutter_map` | ^8.3.2 | Mapa real com os tiles do OpenStreetMap. Escolhido no lugar do `google_maps_flutter` por não exigir chave de API nem conta de faturamento (custo zero) e por funcionar igual no Android, no iOS e na web. |
+| `latlong2` | ^0.9.1 | Coordenadas e cálculo de distância usados pelo `flutter_map` (ex.: focos a até 3 km do bairro buscado). |
+| `flutter_map_marker_cluster` | ^8.2.2 | Agrupa focos próximos em um único marcador, exigido pelo aditivo e importante para o desempenho em aparelhos de entrada (RNF03). |
+| `crypto` | ^3.0.8 | SHA-256 que impede a mesma sessão de denunciar uma foto duas vezes sem gravar o UID (moderação, RNF02). |
 | `flutter_lints` | ^6.0.0 | Regras de análise estática recomendadas pelo time do Flutter, para manter o código gerado por IA dentro de um padrão. |
 
-### Previstas para as próximas sprints
+### Previstas para as próximas entregas
 
 | Biblioteca | Finalidade |
 | :--- | :--- |
-| `google_maps_flutter` | Mapa real com marcadores coloridos e agrupamento de focos. |
-| `firebase_storage` | Upload das fotos das denúncias. |
-| `flutter_image_compress` | Compressão da foto e remoção dos metadados EXIF antes do upload. |
-| `connectivity_plus` | Detecção de conexão para o modo offline e a sincronização apenas com Wi-Fi. |
 | `fl_chart` | Gráficos de histórico e estatísticas ambientais. |
 | `pdf` | Exportação dos dados para prefeituras. |
+
+### Descartadas
+
+| Biblioteca | Motivo |
+| :--- | :--- |
+| `google_maps_flutter` | Exige chave de API e conta de faturamento no Google Cloud. Substituída pelo `flutter_map` com OpenStreetMap. |
+| `firebase_storage` | O Firebase Storage só funciona no plano pago (Blaze). As fotos comprimidas são guardadas no Cloud Firestore. |

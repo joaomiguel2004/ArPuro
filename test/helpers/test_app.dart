@@ -18,6 +18,10 @@ import 'package:arpuro/features/home/domain/air_quality.dart';
 import 'package:arpuro/features/home/domain/home_location.dart';
 import 'package:arpuro/features/home/domain/risk_alert_service.dart';
 import 'package:arpuro/features/home/presentation/home_providers.dart';
+import 'package:arpuro/features/map/domain/map_place.dart';
+import 'package:arpuro/features/map/domain/wind.dart';
+import 'package:arpuro/features/map/presentation/map_location_providers.dart';
+import 'package:arpuro/features/map/presentation/map_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -129,6 +133,21 @@ class FakeReportRepository implements ReportRepository {
   }
 
   @override
+  Stream<List<PollutionReport>> watchReportsByIds(Set<String> ids) =>
+      watchReports().map(
+        (all) => [
+          for (final report in all)
+            if (ids.contains(report.id)) report,
+        ],
+      );
+
+  /// Simula outra pessoa tocando em "Eu também vi isso".
+  void confirmByOthers(String reportId, {int times = 1}) => _update(
+    reportId,
+    (r) => r.copyWithForTest(confirmations: r.confirmations + times),
+  );
+
+  @override
   Future<String> create(NewReportInput input) async {
     created.add(input);
     final id = 'new-${created.length}';
@@ -164,6 +183,23 @@ class FakeReportRepository implements ReportRepository {
     (r) => r.copyWithForTest(confirmations: r.confirmations + 1),
   );
 
+  final List<({String reportId, String sessionUid})> photoFlags = [];
+
+  @override
+  Future<void> flagPhoto(String reportId, {required String sessionUid}) async {
+    photoFlags.add((reportId: reportId, sessionUid: sessionUid));
+    _update(
+      reportId,
+      (r) => r.copyWithForTest(photoFlags: r.photoFlags + 1),
+    );
+  }
+
+  /// Simula outras pessoas denunciando a foto.
+  void flagPhotoByOthers(String reportId, {int times = 1}) => _update(
+    reportId,
+    (r) => r.copyWithForTest(photoFlags: r.photoFlags + times),
+  );
+
   @override
   Future<void> markResolved(String reportId) async => _update(
     reportId,
@@ -186,6 +222,7 @@ extension on PollutionReport {
     ReportStatus? status,
     String? photoUrl,
     bool? exifRemoved,
+    int? photoFlags,
   }) => PollutionReport(
     id: id,
     category: category,
@@ -197,6 +234,8 @@ extension on PollutionReport {
     exifRemoved: exifRemoved ?? this.exifRemoved,
     confirmations: confirmations ?? this.confirmations,
     status: status ?? this.status,
+    photoFlags: photoFlags ?? this.photoFlags,
+    photoModeration: photoModeration,
   );
 }
 
@@ -255,8 +294,12 @@ class FakeReportMediaRepository implements ReportMediaRepository {
     required Uint8List bytes,
   }) async {
     uploadedBytes[reportId] = bytes;
-    return 'https://example.test/denuncias_focos/$reportId.jpg';
+    return 'fotos_denuncias/$reportId';
   }
+
+  @override
+  Future<Uint8List?> loadPhoto(String photoRef) async =>
+      uploadedBytes[photoRef.split('/').last];
 
   @override
   Future<void> enqueuePendingPhoto({
@@ -329,6 +372,8 @@ Widget testApp(
   ReportRepository? reports,
   RiskAlertService? riskAlerts,
   ReportMediaRepository? reportMedia,
+  PreciseLocationSource? preciseLocation,
+  PlaceSearchDataSource? placeSearch,
   bool isOnline = true,
   bool isWifi = true,
   bool wrapInMaterialApp = true,
@@ -355,7 +400,64 @@ Widget testApp(
       ),
       isOnlineProvider.overrideWith((ref) => Stream.value(isOnline)),
       isWifiProvider.overrideWith((ref) => Stream.value(isOnline && isWifi)),
+      // Sem download de tiles do OpenStreetMap nos testes.
+      mapTilesEnabledProvider.overrideWithValue(false),
+      windDataSourceProvider.overrideWithValue(FakeWindDataSource()),
+      preciseLocationSourceProvider.overrideWithValue(
+        preciseLocation ?? FakePreciseLocation(),
+      ),
+      placeSearchDataSourceProvider.overrideWithValue(
+        placeSearch ?? FakePlaceSearch(),
+      ),
     ],
     child: wrapInMaterialApp ? MaterialApp(home: child) : child,
   );
+}
+
+/// Vento fixo: 12 km/h vindo de nordeste.
+class FakeWindDataSource implements WindDataSource {
+  @override
+  Future<WindReading> fetchCurrent({
+    required double latitude,
+    required double longitude,
+  }) async => WindReading(
+    speedKmh: 12,
+    fromDegrees: 45,
+    observedAt: DateTime(2026, 11, 30, 12),
+  );
+}
+
+/// GPS de alta precisão do mapa. Por padrão não responde, e o mapa usa a
+/// posição da Home ([testLocation]).
+class FakePreciseLocation implements PreciseLocationSource {
+  UserPosition? position;
+
+  FakePreciseLocation([this.position]);
+
+  @override
+  Future<UserPosition?> current() async => position;
+}
+
+/// Busca de lugares sem rede: conhece só o bairro Jardins, ~800 m ao norte
+/// do [testLocation] (onde está a queimada de exemplo).
+class FakePlaceSearch implements PlaceSearchDataSource {
+  final List<String> queries = [];
+
+  @override
+  Future<List<MapPlace>> search(
+    String query, {
+    required double nearLatitude,
+    required double nearLongitude,
+  }) async {
+    queries.add(query);
+    if (!query.toLowerCase().contains('jardins')) return const [];
+    return [
+      MapPlace(
+        name: 'Jardins',
+        subtitle: 'Aracaju, Sergipe',
+        latitude: testLocation.latitude + 0.0072,
+        longitude: testLocation.longitude,
+      ),
+    ];
+  }
 }

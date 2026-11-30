@@ -42,6 +42,16 @@ class _IoLocalPhotoStore implements LocalPhotoStore {
   }
 
   @override
+  Future<List<String>> listIds() async {
+    final folder = await _folder();
+    return [
+      await for (final entity in folder.list())
+        if (entity is File && entity.path.endsWith('.jpg'))
+          entity.uri.pathSegments.last.replaceAll('.jpg', ''),
+    ];
+  }
+
+  @override
   Future<void> delete(String reportId) async {
     final file = await _fileFor(reportId);
     if (await file.exists()) {

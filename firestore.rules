@@ -13,13 +13,85 @@ service cloud.firestore {
       allow create: if request.auth != null
         && isValidNewReport(request.resource.data);
       allow update: if request.auth != null
-        && (isConfirmation() || isResolution() || isPhotoAttachment());
+        && (isConfirmation() || isResolution() || isPhotoAttachment(denunciaId)
+            || isPhotoFlag(denunciaId));
       allow delete: if false;
+
+      // Moderação da foto (docs/moderacao.md). Cada sessão anônima denuncia
+      // a foto uma vez: o ID do registro é o SHA-256 de "uid/denúncia", que
+      // não revela quem denunciou nem quem criou a denúncia (RNF02).
+      // Sem leitura, sem conteúdo e criado junto com o +1 em denunciasFoto.
+      match /sinalizacoes_foto/{sinalizacaoId} {
+        allow read: if false;
+        allow create: if request.auth != null
+          && sinalizacaoId == flagIdFor(denunciaId)
+          && request.resource.data.keys().size() == 0
+          && getAfter(reportPath(denunciaId)).data.get('denunciasFoto', 0)
+             == get(reportPath(denunciaId)).data.get('denunciasFoto', 0) + 1;
+        allow update, delete: if false;
+      }
+    }
+
+    // Fotos das denúncias, uma por denúncia (mesmo ID), já comprimidas e sem
+    // EXIF (RNF02). Ficam no Firestore porque o Storage exige o plano pago.
+    // - Só pode existir foto de denúncia que existe.
+    // - Imutável: não pode ser trocada nem apagada (preserva o histórico).
+    // - Até 700 KB, abaixo do limite de 1 MiB por documento.
+    // - Moderação: some para todos com 3 denúncias da comunidade, até o time
+    //   revisar no Console (campo fotoModeracao: 'aprovada' ou 'removida').
+    match /fotos_denuncias/{fotoId} {
+      allow read: if isPhotoVisible(get(reportPath(fotoId)).data);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['dados', 'tipo', 'tamanho'])
+        && request.resource.data.keys().hasAll(['dados', 'tipo', 'tamanho'])
+        && request.resource.data.dados is bytes
+        && request.resource.data.dados.size() > 0
+        && request.resource.data.dados.size() <= 700 * 1024
+        && request.resource.data.tamanho == request.resource.data.dados.size()
+        && request.resource.data.tipo == 'image/jpeg'
+        && exists(/databases/$(database)/documents/denuncias_focos/$(fotoId));
+      allow update, delete: if false;
     }
 
     // Qualquer outra coleção fica fechada até ser modelada.
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    function reportPath(denunciaId) {
+      return /databases/$(database)/documents/denuncias_focos/$(denunciaId);
+    }
+
+    // Quantas denúncias da comunidade escondem a foto até a revisão do time.
+    function photoFlagLimit() {
+      return 3;
+    }
+
+    function isPhotoVisible(report) {
+      let moderation = report.get('fotoModeracao', '');
+      return moderation == 'aprovada'
+        || (moderation != 'removida'
+            && report.get('denunciasFoto', 0) < photoFlagLimit());
+    }
+
+    function flagIdFor(denunciaId) {
+      return hashing.sha256(request.auth.uid + '/' + denunciaId)
+        .toHexString().lower();
+    }
+
+    // "Denunciar foto": +1 em denunciasFoto, só se a foto ainda não foi
+    // revisada e se esta sessão ainda não denunciou (registro criado no
+    // mesmo lote).
+    function isPhotoFlag(denunciaId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let flagPath = /databases/$(database)/documents/denuncias_focos/$(denunciaId)/sinalizacoes_foto/$(flagIdFor(denunciaId));
+      return changed.hasOnly(['denunciasFoto'])
+        && request.resource.data.denunciasFoto
+           == resource.data.get('denunciasFoto', 0) + 1
+        && resource.data.get('fotoModeracao', '') == ''
+        && resource.data.midiaGeo.fotoUrl != null
+        && !exists(flagPath)
+        && existsAfter(flagPath);
     }
 
     function isValidNewReport(data) {
@@ -68,7 +140,7 @@ service cloud.firestore {
 
     // Sincronização tardia da foto (RNF02/RNF04): só define fotoUrl uma vez,
     // preservando coordenadas e exigindo semExif == true.
-    function isPhotoAttachment() {
+    function isPhotoAttachment(denunciaId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let next = request.resource.data.midiaGeo;
       let prev = resource.data.midiaGeo;
@@ -78,6 +150,8 @@ service cloud.firestore {
         && next.fotoUrl is string
         && next.fotoUrl.size() > 0
         && next.fotoUrl.size() <= 2048
+        // A foto agora fica em /fotos_denuncias/{id} (mesmo ID da denúncia).
+        && next.fotoUrl == 'fotos_denuncias/' + denunciaId
         && next.semExif == true
         && next.lat == prev.lat
         && next.lng == prev.lng

@@ -14,11 +14,16 @@ abstract interface class ReportMediaRepository {
   /// Comprime a imagem e remove todo metadado identificável (RNF02).
   Future<PreparedReportMedia> preparePhoto(Uint8List rawBytes);
 
-  /// Envia os bytes já sanitizados ao Firebase Storage e retorna a URL pública.
+  /// Grava os bytes já sanitizados no Firestore (coleção `fotos_denuncias`)
+  /// e retorna a referência guardada em `midiaGeo.fotoUrl`.
   Future<String> uploadPreparedPhoto({
     required String reportId,
     required Uint8List bytes,
   });
+
+  /// Lê a foto de uma denúncia a partir da referência de `fotoUrl`.
+  /// Retorna `null` se a referência não for do Firestore ou não existir.
+  Future<Uint8List?> loadPhoto(String photoRef);
 
   /// Guarda localmente uma foto já sanitizada para envio posterior no Wi-Fi.
   Future<void> enqueuePendingPhoto({
@@ -33,7 +38,6 @@ abstract interface class ReportMediaRepository {
   /// falso (ex.: perda de Wi-Fi). Retorna os IDs enviados com sucesso.
   Future<List<String>> syncPendingUploads({
     required bool Function() canContinue,
-    required Future<void> Function(String reportId, String photoUrl)
-    onUploaded,
+    required Future<void> Function(String reportId, String photoUrl) onUploaded,
   });
 }

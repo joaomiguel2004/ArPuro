@@ -5,28 +5,67 @@ import '../../../core/theme/app_colors.dart';
 class StatsGrid extends StatelessWidget {
   final int reports;
   final int totalXp;
-  const StatsGrid({super.key, this.reports = 0, this.totalXp = 0});
+
+  /// Denúncias de outras pessoas que você confirmou.
+  final int validationsGiven;
+
+  /// Confirmações que as suas denúncias receberam.
+  final int validationsReceived;
+
+  const StatsGrid({
+    super.key,
+    this.reports = 0,
+    this.totalXp = 0,
+    this.validationsGiven = 0,
+    this.validationsReceived = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _StatBox(
-            value: '$reports',
-            label: 'Denúncias',
-            valueColor: AppColors.textMain,
-            bgIcon: Icons.chat_bubble_outline,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: _StatBox(
+                value: '$reports',
+                label: 'Denúncias',
+                valueColor: AppColors.textMain,
+                bgIcon: Icons.chat_bubble_outline,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatBox(
+                value: '$totalXp',
+                label: 'XP Total',
+                valueColor: AppColors.warning,
+                bgIcon: Icons.star_outline_rounded,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatBox(
-            value: '$totalXp',
-            label: 'XP Total',
-            valueColor: AppColors.warning,
-            bgIcon: Icons.star_outline_rounded,
-          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _StatBox(
+                value: '$validationsReceived',
+                label: 'Validações recebidas',
+                valueColor: AppColors.primary,
+                bgIcon: Icons.verified_outlined,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatBox(
+                value: '$validationsGiven',
+                label: 'Validações feitas',
+                valueColor: AppColors.textMain,
+                bgIcon: Icons.visibility_outlined,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -74,6 +113,7 @@ class _StatBox extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 label,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,

@@ -192,4 +192,28 @@ De forma geral, o sistema pode ser organizado em três partes principais: **inte
 │ • Denúncias        │ │ • Câmera          │
 │ • Fotos            │ │ • API de AQI      │
 │ • Fila offline     │ │ • Rede / Wi-Fi    │
+│ • Perfil e XP      │ │ • Firebase        │
+│                    │ │ • OpenStreetMap   │
+│                    │ │ • Open-Meteo      │
 └───────────────────┘ └────────────────────┘
+
+Na nuvem, o app usa só serviços gratuitos (ver `docs/escopo.md`, seção 5.2):
+
+- **Firebase Authentication (anônima)** e **Cloud Firestore** no plano gratuito Spark. O Firestore guarda as denúncias (`denuncias_focos`) e as fotos comprimidas (`fotos_denuncias`), separadas para que o mapa não baixe fotos ao listar os focos.
+- **OpenStreetMap** com `flutter_map` para o mapa e **Nominatim** para a busca de bairros, no lugar do Google Maps, que exige conta de faturamento.
+- **Open-Meteo** para a qualidade do ar e o vento, sem chave de API.
+
+O perfil, o XP e os IDs das denúncias enviadas pelo aparelho ficam só no armazenamento local, preservando o anonimato (RNF02).
+
+---
+
+### 9. Desempenho do mapa
+
+O RNF03 exige os marcadores em até 3 segundos, e a persona prioritária usa um Android de entrada. Por isso o mapa:
+
+- só é montado quando a aba é aberta pela primeira vez e fica pausado enquanto outra aba está visível;
+- agrupa focos próximos em um único marcador, para não desenhar centenas de pins;
+- carrega apenas os quadros (tiles) visíveis e reconstrói os marcadores só quando as denúncias mudam;
+- baixa a foto de um foco apenas quando o detalhe é aberto, já reduzida ao tamanho exibido.
+
+**Relação com o projeto e os usuários:** Mariana consegue consultar o mapa em campo, com aparelho básico e internet instável, sem travamentos.
