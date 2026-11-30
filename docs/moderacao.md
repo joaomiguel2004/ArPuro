@@ -42,11 +42,35 @@ só a equipe, pelo Console (que ignora as regras de segurança).
 
 Frequência sugerida: uma revisão por dia durante a fase de testes.
 
+## Resolução dos focos por votação
+
+O botão **"Foi resolvido"** no detalhe do foco não resolve a denúncia na hora:
+ele registra um voto. O foco só sai do mapa com **3 votos** de sessões
+diferentes, para que uma única pessoa não apague uma denúncia verdadeira.
+
+Na denúncia (`denuncias_focos/{id}`):
+
+- `votosResolucao` (número): quantas sessões votaram. Só aumenta de 1 em 1, e
+  só enquanto houver menos de 3 votos.
+
+Cada voto cria um registro vazio em
+`denuncias_focos/{id}/votos_resolucao/{hash}`, com o mesmo hash da denúncia de
+foto (SHA-256 de `"<uid anônimo>/<id da denúncia>"`): a mesma sessão não vota
+duas vezes e ninguém descobre quem votou. Ninguém pode ler esses registros
+pelo app.
+
+O app não altera mais o campo `status`. Denúncias antigas, resolvidas antes da
+votação, continuam com `status: "resolvida"` e seguem fora do mapa.
+
+Para reabrir um foco resolvido por engano, a equipe apaga o campo
+`votosResolucao` e os registros de `votos_resolucao` no Console.
+
 ## Limites conhecidos
 
 - Uma pessoa mal-intencionada pode limpar os dados do app para ganhar uma nova
   sessão anônima e denunciar de novo. O limite de 3 e a revisão da equipe
   reduzem o impacto: no pior caso, uma foto adequada fica oculta até a revisão.
+  O mesmo vale para os votos "Foi resolvido".
 - Antes de 3 denúncias, uma foto imprópria pode ser vista por quem tocar para
   revelá-la. O embaçamento reduz a exposição acidental.
 - Detecção automática no aparelho (ML Kit, gratuito e offline no Android) pode

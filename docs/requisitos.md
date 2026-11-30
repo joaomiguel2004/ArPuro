@@ -34,7 +34,7 @@
 
 #### Funcionalidade 5
 * *Nome:* Validação Comunitária de Denúncias ("Efeito Waze")
-* *Descrição:* Botões de interação no mapa onde outros usuários próximos à ocorrência podem confirmar a veracidade do foco de poluição ("Eu também vi isso") ou indicar que o problema foi resolvido ("Não existe mais").
+* *Descrição:* Botões de interação no mapa onde outros usuários próximos à ocorrência podem confirmar a veracidade do foco de poluição ("Eu também vi isso") ou indicar que o problema foi resolvido ("Foi resolvido"). O foco só sai do mapa quando 3 pessoas diferentes indicam que foi resolvido, para que uma única pessoa não consiga apagar uma denúncia verdadeira.
 * *Necessidade do usuário que atende:* Garante que a comunidade consulte um mapa confiável com dados reais e atualizados por vizinhos.
 * *Justificativa:* Mecanismo indispensável para filtrar spams e falsas denúncias em plataformas colaborativas anônimas.
 
@@ -99,7 +99,7 @@ Operações de dados referente à entidade principal **Denúncia de Poluição**
 
 * **C — Criadas:** **Necessário.** O usuário cria novos registros de focos de poluição enviando foto, localização, categoria e descrição opcional.
 * **R — Consultadas:** **Necessário.** Qualquer cidadão pode consultar e visualizar as denúncias espalhadas no mapa e no feed do aplicativo.
-* **U — Atualizadas:** **Necessário (Parcial/Controlado).** A atualização dos dados ocorre de forma colaborativa: usuários incrementam o contador de confirmações ("Eu também vi isso") ou alteram o status do ponto para "Sinalizado como Resolvido".
+* **U — Atualizadas:** **Necessário (Parcial/Controlado).** A atualização dos dados ocorre de forma colaborativa: usuários incrementam o contador de confirmações ("Eu também vi isso") ou votam que o foco "Foi resolvido". Com 3 votos de pessoas diferentes, o ponto passa a ser considerado resolvido e sai do mapa.
 * **D — Excluídas:** **Não aplicável diretamente ao usuário comum.**
   * *Justificativa:* Para preservar a integridade histórica dos dados e evitar que infratores apaguem denúncias de terceiros, usuários comuns não têm permissão para deletar registros. A exclusão é restrita à moderação interna do sistema quando uma denúncia atinge um limite crítico de sinalizações de spam ou após expiração automática de prazo (30 dias sem novas confirmações).
 
