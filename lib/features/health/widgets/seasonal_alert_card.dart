@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../domain/health_guidance.dart';
 
 class SeasonalAlertCard extends StatelessWidget {
   final VoidCallback onTrendTap;
+  final SeasonalAlertSummary? summary;
 
-  const SeasonalAlertCard({super.key, required this.onTrendTap});
+  const SeasonalAlertCard({
+    super.key,
+    required this.onTrendTap,
+    this.summary,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final resolved = summary ?? seasonalSummaryForDate(DateTime.now());
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -23,23 +30,23 @@ class SeasonalAlertCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Setembro:\nTemporada Seca',
-                  style: TextStyle(
+                  resolved.headline,
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                     height: 1.25,
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
-                  'Alerta: Risco alto de\nqueimadas.',
-                  style: TextStyle(
+                  resolved.subtitle,
+                  style: const TextStyle(
                     fontSize: 12,
                     color: Color(0xFF94A3B8),
                     height: 1.4,

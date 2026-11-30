@@ -13,7 +13,7 @@ service cloud.firestore {
       allow create: if request.auth != null
         && isValidNewReport(request.resource.data);
       allow update: if request.auth != null
-        && (isConfirmation() || isResolution());
+        && (isConfirmation() || isResolution() || isPhotoAttachment());
       allow delete: if false;
     }
 
@@ -64,6 +64,24 @@ service cloud.firestore {
         && resource.data.status == 'ativa'
         && request.resource.data.status == 'resolvida'
         && request.resource.data.resolvidaEm == request.time;
+    }
+
+    // Sincronização tardia da foto (RNF02/RNF04): só define fotoUrl uma vez,
+    // preservando coordenadas e exigindo semExif == true.
+    function isPhotoAttachment() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let next = request.resource.data.midiaGeo;
+      let prev = resource.data.midiaGeo;
+      return changed.hasOnly(['midiaGeo'])
+        && isValidMidiaGeo(next)
+        && prev.fotoUrl == null
+        && next.fotoUrl is string
+        && next.fotoUrl.size() > 0
+        && next.fotoUrl.size() <= 2048
+        && next.semExif == true
+        && next.lat == prev.lat
+        && next.lng == prev.lng
+        && next.geohash == prev.geohash;
     }
   }
 }

@@ -12,6 +12,7 @@ class ReportDetailSheet extends ConsumerWidget {
   static void show(BuildContext context, MapReport report) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => ReportDetailSheet(report: report),
     );
@@ -50,10 +51,17 @@ class ReportDetailSheet extends ConsumerWidget {
     final alreadyConfirmed =
         ref.watch(confirmedReportsProvider).asData?.value.contains(report.id) ??
         false;
+    final isPendingPhoto =
+        ref.watch(pendingPhotoIdsProvider).asData?.value.contains(report.id) ??
+        false;
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-      padding: const EdgeInsets.all(20),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
@@ -66,10 +74,11 @@ class ReportDetailSheet extends ConsumerWidget {
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Center(
             child: Container(
               width: 40,
@@ -140,13 +149,16 @@ class ReportDetailSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Container(
+            width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: AppColors.subtleBg,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
               children: [
                 _MetaItem(
                   icon: Icons.location_on_outlined,
@@ -166,6 +178,70 @@ class ReportDetailSheet extends ConsumerWidget {
               ],
             ),
           ),
+          if (report.photoUrl != null) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.network(
+                report.photoUrl!,
+                height: 140,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  height: 80,
+                  color: AppColors.subtleBg,
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'Não foi possível carregar a foto.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ),
+              ),
+            ),
+            if (report.exifRemoved) ...[
+              const SizedBox(height: 6),
+              const Row(
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 13,
+                    color: AppColors.primary,
+                  ),
+                  SizedBox(width: 5),
+                  Text(
+                    'Foto comprimida · Metadados EXIF removidos',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ] else if (isPendingPhoto) ...[
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Icon(
+                  Icons.wifi_find_outlined,
+                  size: 14,
+                  color: AppColors.primary,
+                ),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Foto salva no aparelho. Aguardando Wi-Fi para envio.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (report.isPendingSync) ...[
             const SizedBox(height: 12),
             const Row(
@@ -190,33 +266,46 @@ class ReportDetailSheet extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: alreadyConfirmed
-                      ? null
-                      : () => _confirm(context, ref),
-                  icon: Icon(
-                    alreadyConfirmed ? Icons.check : Icons.visibility_outlined,
-                    size: 16,
-                  ),
-                  label: Text(
-                    alreadyConfirmed ? 'Confirmado' : 'Eu também vi isso',
-                  ),
-                  style: _actionStyle(AppColors.primary),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final confirmBtn = OutlinedButton.icon(
+                onPressed: alreadyConfirmed
+                    ? null
+                    : () => _confirm(context, ref),
+                icon: Icon(
+                  alreadyConfirmed ? Icons.check : Icons.visibility_outlined,
+                  size: 16,
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _resolve(context, ref),
-                  icon: const Icon(Icons.task_alt, size: 16),
-                  label: const Text('Foi resolvido'),
-                  style: _actionStyle(AppColors.textMain),
+                label: Text(
+                  alreadyConfirmed ? 'Confirmado' : 'Eu também vi isso',
                 ),
-              ),
-            ],
+                style: _actionStyle(AppColors.primary),
+              );
+              final resolveBtn = OutlinedButton.icon(
+                onPressed: () => _resolve(context, ref),
+                icon: const Icon(Icons.task_alt, size: 16),
+                label: const Text('Foi resolvido'),
+                style: _actionStyle(AppColors.textMain),
+              );
+
+              if (constraints.maxWidth < 320) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    confirmBtn,
+                    const SizedBox(height: 8),
+                    resolveBtn,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: confirmBtn),
+                  const SizedBox(width: 10),
+                  Expanded(child: resolveBtn),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 10),
           SizedBox(
@@ -238,7 +327,9 @@ class ReportDetailSheet extends ConsumerWidget {
               ),
             ),
           ),
-        ],
+          ],
+        ),
+      ),
       ),
     );
   }
@@ -258,9 +349,11 @@ class _MetaItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 12, color: AppColors.textMuted),
             const SizedBox(width: 4),

@@ -85,13 +85,17 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  const Text(
-                    'Seu Perfil',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textMain,
-                      letterSpacing: -0.5,
+                  const Expanded(
+                    child: Text(
+                      'Seu Perfil',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textMain,
+                        letterSpacing: -0.5,
+                      ),
                     ),
                   ),
                 ],

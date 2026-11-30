@@ -15,11 +15,24 @@ class ExportButton extends StatelessWidget {
         painter: _DashedBorderPainter(color: const Color(0xFFCBD5E1), strokeWidth: 2, dashWidth: 8, dashSpace: 5, borderRadius: 16),
         child: Container(
           width: double.infinity, padding: const EdgeInsets.all(16),
-          child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.download_outlined, size: 18, color: AppColors.textMuted),
-            SizedBox(width: 8),
-            Text('Exportar Dados Regionais (.CSV)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
-          ]),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.download_outlined, size: 18, color: AppColors.textMuted),
+              SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Exportar Dados Regionais (.CSV)',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

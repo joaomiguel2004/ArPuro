@@ -1,12 +1,13 @@
 import 'package:geolocator/geolocator.dart';
 
-typedef GeoPoint = ({double latitude, double longitude});
+import '../domain/location_service.dart';
 
 /// Obtém a posição atual do dispositivo para anexar à denúncia.
 /// Retorna `null` se o GPS estiver desligado ou a permissão for negada.
-class LocationService {
-  const LocationService();
+class GeolocatorLocationService extends LocationService {
+  const GeolocatorLocationService();
 
+  @override
   Future<GeoPoint?> getCurrentLocation() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;

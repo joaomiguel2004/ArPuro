@@ -15,11 +15,11 @@ class ReportModel {
     'tipoPoluicao': input.category.name,
     'dataHoraCriacao': Timestamp.fromDate(input.createdAt),
     'midiaGeo': {
-      'fotoUrl': null,
+      'fotoUrl': input.photoUrl,
       'lat': input.latitude,
       'lng': input.longitude,
       'geohash': encodeGeohash(input.latitude, input.longitude),
-      'semExif': false,
+      'semExif': input.exifRemoved,
     },
     'confirmacoes': 1,
     'status': ReportStatus.ativa.name,

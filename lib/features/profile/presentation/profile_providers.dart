@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/profile_repository.dart';
+import '../domain/profile_repository.dart';
 import '../domain/user_profile.dart';
 
 final profileRepositoryProvider = Provider<ProfileRepository>(
-  (ref) => const ProfileRepository(),
+  (ref) => const LocalProfileRepository(),
 );
 
 /// Resultado do ganho de XP de uma denúncia, usado no modal de sucesso.

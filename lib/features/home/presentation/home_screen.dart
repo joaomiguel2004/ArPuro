@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../camera/domain/captured_photo.dart';
@@ -14,10 +13,11 @@ import '../../index_info/presentation/index_info_screen.dart';
 import '../../map/presentation/map_screen.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
+import '../../profile/presentation/settings_providers.dart';
 import '../../report/presentation/new_report_screen.dart';
 import '../../report/presentation/report_providers.dart';
-import '../data/home_location_service.dart';
 import '../domain/air_quality.dart';
+import '../domain/home_location.dart';
 import '../presentation/home_providers.dart';
 import '../widgets/aqi_widget.dart';
 import '../widgets/bottom_nav_bar.dart';
@@ -39,6 +39,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentNavIndex = 0;
   CapturedPhoto? _capturedPhoto;
   Timer? _refreshTimer;
+  int? _dismissedAlertIndex;
 
   @override
   void initState() {
@@ -131,7 +132,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ? null
               : () => unawaited(_refreshAirQuality()),
           onOpenSettings: canOpenAppSettings
-              ? () => unawaited(Geolocator.openAppSettings())
+              ? () => unawaited(
+                  ref.read(homeLocationServiceProvider).openAppSettings(),
+                )
               : null,
           onInfoTap: _openIndexInfo,
         );
@@ -171,8 +174,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
 
+    ref.watch(riskAlertMonitorProvider);
+    ref.watch(reportMediaSyncControllerProvider);
     final airQualityState = ref.watch(homeAirQualityProvider);
     final reading = airQualityState.asData?.value;
+    final notificationsEnabled =
+        ref.watch(appSettingsProvider).asData?.value.notificationsEnabled ??
+        true;
+    final showCriticalBanner =
+        notificationsEnabled &&
+        reading != null &&
+        !reading.isStale &&
+        reading.risk == RespiratoryRisk.critical &&
+        _dismissedAlertIndex != reading.index;
     final locationState = ref.watch(homeLocationProvider);
     final locationLabel = locationState.when(
       data: (location) => location.label,
@@ -258,7 +272,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         onPressed: () => unawaited(
                                           kIsWeb
                                               ? _refreshAirQuality()
-                                              : Geolocator.openAppSettings(),
+                                              : ref
+                                                    .read(
+                                                      homeLocationServiceProvider,
+                                                    )
+                                                    .openAppSettings(),
                                         ),
                                         child: Text(
                                           kIsWeb ? 'Atualizar' : 'Ativar',
@@ -268,6 +286,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   ),
                                 ),
                               ],
+                              if (showCriticalBanner)
+                                _CriticalAlertBanner(
+                                  reading: reading,
+                                  onGuideTap: () =>
+                                      setState(() => _currentNavIndex = 3),
+                                  onDismiss: () => setState(
+                                    () => _dismissedAlertIndex = reading.index,
+                                  ),
+                                ),
                               _buildAqiWidget(airQualityState),
                               const SizedBox(height: 0),
                               _buildRiskCard(airQualityState),
@@ -298,6 +325,89 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CriticalAlertBanner extends StatelessWidget {
+  final HomeAirQuality reading;
+  final VoidCallback onGuideTap;
+  final VoidCallback onDismiss;
+
+  const _CriticalAlertBanner({
+    required this.reading,
+    required this.onGuideTap,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Color(reading.risk.backgroundColorValue),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Color(reading.risk.colorValue).withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.notifications_active_outlined,
+            color: Color(reading.risk.colorValue),
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Alerta Crítico de Qualidade do Ar',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(reading.risk.colorValue),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'IQAr ${reading.index} (${reading.band.label}). Evite exposição prolongada.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textMain,
+                  ),
+                ),
+                TextButton(
+                  onPressed: onGuideTap,
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: Color(reading.risk.colorValue),
+                  ),
+                  child: const Text(
+                    'Ver orientações',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onDismiss,
+            icon: const Icon(Icons.close, size: 18),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            color: AppColors.textMuted,
+            tooltip: 'Dispensar alerta',
+          ),
+        ],
       ),
     );
   }

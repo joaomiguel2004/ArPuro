@@ -86,6 +86,8 @@ class MapReport {
   final double normalizedY;
   final bool isAnonymous;
   final bool hasPlume;
+  final String? photoUrl;
+  final bool exifRemoved;
 
   /// Salva só no aparelho, aguardando conexão para ir ao Firestore.
   final bool isPendingSync;
@@ -102,6 +104,8 @@ class MapReport {
     required this.normalizedY,
     this.isAnonymous = true,
     this.hasPlume = false,
+    this.photoUrl,
+    this.exifRemoved = false,
     this.isPendingSync = false,
   });
 }

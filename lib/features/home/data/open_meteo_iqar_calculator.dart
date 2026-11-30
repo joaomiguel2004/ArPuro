@@ -1,13 +1,5 @@
+import '../../../core/utils/conama_iqar.dart';
 import '../domain/air_quality.dart';
-
-enum _Pollutant {
-  pm10,
-  pm25,
-  ozone,
-  carbonMonoxide,
-  nitrogenDioxide,
-  sulphurDioxide,
-}
 
 class _HourlySample {
   final DateTime time;
@@ -29,90 +21,22 @@ class _HourlySample {
   });
 }
 
-class _Breakpoint {
-  final double concentrationStart;
-  final double concentrationEnd;
-  final int indexStart;
-  final int indexEnd;
-
-  const _Breakpoint(
-    this.concentrationStart,
-    this.concentrationEnd,
-    this.indexStart,
-    this.indexEnd,
-  );
-}
-
 class _Subindex {
   final int index;
-  final _Pollutant pollutant;
+  final IqarPollutant pollutant;
 
   const _Subindex(this.index, this.pollutant);
 }
 
 class _CalculatedIndex {
   final int index;
-  final _Pollutant pollutant;
+  final IqarPollutant pollutant;
   final DateTime observedAt;
 
   const _CalculatedIndex(this.index, this.pollutant, this.observedAt);
 }
 
 typedef _ValueSelector = double? Function(_HourlySample sample);
-
-const Map<_Pollutant, List<_Breakpoint>> _breakpoints = {
-  _Pollutant.pm10: [
-    _Breakpoint(0, 45, 0, 40),
-    _Breakpoint(46, 100, 41, 80),
-    _Breakpoint(101, 150, 81, 120),
-    _Breakpoint(151, 250, 121, 200),
-    _Breakpoint(251, 600, 201, 400),
-  ],
-  _Pollutant.pm25: [
-    _Breakpoint(0, 15, 0, 40),
-    _Breakpoint(16, 50, 41, 80),
-    _Breakpoint(51, 75, 81, 120),
-    _Breakpoint(76, 125, 121, 200),
-    _Breakpoint(126, 300, 201, 400),
-  ],
-  _Pollutant.ozone: [
-    _Breakpoint(0, 100, 0, 40),
-    _Breakpoint(101, 130, 41, 80),
-    _Breakpoint(131, 160, 81, 120),
-    _Breakpoint(161, 200, 121, 200),
-    _Breakpoint(201, 800, 201, 400),
-  ],
-  _Pollutant.carbonMonoxide: [
-    _Breakpoint(0, 9, 0, 40),
-    _Breakpoint(9.1, 11, 41, 80),
-    _Breakpoint(11.1, 13, 81, 120),
-    _Breakpoint(13.1, 15, 121, 200),
-    _Breakpoint(15.1, 50, 201, 400),
-  ],
-  _Pollutant.nitrogenDioxide: [
-    _Breakpoint(0, 200, 0, 40),
-    _Breakpoint(201, 240, 41, 80),
-    _Breakpoint(241, 320, 81, 120),
-    _Breakpoint(321, 1130, 121, 200),
-    _Breakpoint(1131, 3750, 201, 400),
-  ],
-  _Pollutant.sulphurDioxide: [
-    _Breakpoint(0, 40, 0, 40),
-    _Breakpoint(41, 50, 41, 80),
-    _Breakpoint(51, 125, 81, 120),
-    _Breakpoint(126, 800, 121, 200),
-    _Breakpoint(801, 2620, 201, 400),
-  ],
-};
-
-const Map<_Pollutant, String> _pollutantLabels = {
-  _Pollutant.pm10: 'MP10',
-  _Pollutant.pm25: 'MP2,5',
-  _Pollutant.ozone: 'Ozônio',
-  _Pollutant.carbonMonoxide: 'Monóxido de carbono',
-  _Pollutant.nitrogenDioxide: 'Dióxido de nitrogênio',
-  _Pollutant.sulphurDioxide: 'Dióxido de enxofre',
-};
 
 /// Calcula o IQAr brasileiro a partir da resposta horária do Open-Meteo.
 Map<String, dynamic> calculateOpenMeteoIqar(Map<String, dynamic> payload) {
@@ -134,18 +58,18 @@ Map<String, dynamic> calculateOpenMeteoIqar(Map<String, dynamic> payload) {
   final samples = <_HourlySample>[];
   for (var index = 0; index < times.length; index++) {
     final value = times[index];
-    final time = _parseSampleTime(value, offsetSeconds);
+    final time = parseOpenMeteoTime(value, offsetSeconds);
     if (time == null) continue;
     try {
       samples.add(
         _HourlySample(
           time: time,
-          pm10: _numberAt(pm10, index),
-          pm25: _numberAt(pm25, index),
-          carbonMonoxide: _numberAt(carbonMonoxide, index),
-          nitrogenDioxide: _numberAt(nitrogenDioxide, index),
-          sulphurDioxide: _numberAt(sulphurDioxide, index),
-          ozone: _numberAt(ozone, index),
+          pm10: openMeteoNumberAt(pm10, index),
+          pm25: openMeteoNumberAt(pm25, index),
+          carbonMonoxide: openMeteoNumberAt(carbonMonoxide, index),
+          nitrogenDioxide: openMeteoNumberAt(nitrogenDioxide, index),
+          sulphurDioxide: openMeteoNumberAt(sulphurDioxide, index),
+          ozone: openMeteoNumberAt(ozone, index),
         ),
       );
     } on FormatException {
@@ -182,11 +106,11 @@ Map<String, dynamic> calculateOpenMeteoIqar(Map<String, dynamic> payload) {
     forecast.add({
       'time': projection.observedAt.toIso8601String(),
       'index': projection.index,
-      'band': _bandForIndex(projection.index),
+      'band': iqarBandForIndex(projection.index).name,
     });
   }
 
-  final band = _bandForIndex(current.index);
+  final band = iqarBandForIndex(current.index).name;
   final risk = _riskForIndex(current.index);
   return {
     'index': current.index,
@@ -194,7 +118,7 @@ Map<String, dynamic> calculateOpenMeteoIqar(Map<String, dynamic> payload) {
     'bandDescription': _bandDescription(band),
     'risk': risk,
     'riskGuidance': _riskGuidance(risk),
-    'dominantPollutant': _pollutantLabels[current.pollutant],
+    'dominantPollutant': current.pollutant.label,
     'observedAt': current.observedAt.toIso8601String(),
     'updatedAt': now.toIso8601String(),
     'isStale': now.difference(current.observedAt) > const Duration(hours: 2),
@@ -210,29 +134,6 @@ Map<String, dynamic> calculateOpenMeteoIqar(Map<String, dynamic> payload) {
 
 List<dynamic> _asList(Object? value) => value is List ? value : const [];
 
-DateTime? _parseSampleTime(Object? value, int offsetSeconds) {
-  if (value is num && value.isFinite) {
-    return DateTime.fromMillisecondsSinceEpoch(
-      (value * 1000).round(),
-      isUtc: true,
-    );
-  }
-  if (value is! String) return null;
-  try {
-    // Compatível com o formato ISO local caso a API não envie epoch Unix.
-    return DateTime.parse('$value:00Z')
-        .subtract(Duration(seconds: offsetSeconds));
-  } on FormatException {
-    return null;
-  }
-}
-
-double? _numberAt(List<dynamic> values, int index) {
-  if (index >= values.length || values[index] is! num) return null;
-  final value = (values[index] as num).toDouble();
-  return value.isFinite ? value : null;
-}
-
 DateTime? _latestSampleAtOrBefore(
   List<_HourlySample> samples,
   DateTime target,
@@ -247,10 +148,10 @@ _CalculatedIndex? _calculateAt(List<_HourlySample> samples, DateTime target) {
   final subindices = <_Subindex>[];
 
   final pm10 = _averageFor(samples, target, 24, (sample) => sample.pm10);
-  if (pm10 != null) _addSubindex(subindices, _Pollutant.pm10, pm10);
+  if (pm10 != null) _addSubindex(subindices, IqarPollutant.pm10, pm10);
 
   final pm25 = _averageFor(samples, target, 24, (sample) => sample.pm25);
-  if (pm25 != null) _addSubindex(subindices, _Pollutant.pm25, pm25);
+  if (pm25 != null) _addSubindex(subindices, IqarPollutant.pm25, pm25);
 
   // O3 e CO usam a maior média móvel de 8 h nas 24 h anteriores.
   final ozone = _maximumRollingAverageFor(
@@ -260,7 +161,7 @@ _CalculatedIndex? _calculateAt(List<_HourlySample> samples, DateTime target) {
     8,
     (sample) => sample.ozone,
   );
-  if (ozone != null) _addSubindex(subindices, _Pollutant.ozone, ozone);
+  if (ozone != null) _addSubindex(subindices, IqarPollutant.ozone, ozone);
 
   final carbonMonoxide = _maximumRollingAverageFor(
     samples,
@@ -271,7 +172,11 @@ _CalculatedIndex? _calculateAt(List<_HourlySample> samples, DateTime target) {
   );
   if (carbonMonoxide != null) {
     // O Open-Meteo retorna CO em µg/m³; a tabela do IQAr usa ppm.
-    _addSubindex(subindices, _Pollutant.carbonMonoxide, carbonMonoxide / 1145);
+    _addSubindex(
+      subindices,
+      IqarPollutant.carbonMonoxide,
+      carbonMonoxide / 1145,
+    );
   }
 
   final nitrogenDioxide = _maximumFor(
@@ -281,7 +186,7 @@ _CalculatedIndex? _calculateAt(List<_HourlySample> samples, DateTime target) {
     (sample) => sample.nitrogenDioxide,
   );
   if (nitrogenDioxide != null) {
-    _addSubindex(subindices, _Pollutant.nitrogenDioxide, nitrogenDioxide);
+    _addSubindex(subindices, IqarPollutant.nitrogenDioxide, nitrogenDioxide);
   }
 
   final sulphurDioxide = _averageFor(
@@ -291,7 +196,7 @@ _CalculatedIndex? _calculateAt(List<_HourlySample> samples, DateTime target) {
     (sample) => sample.sulphurDioxide,
   );
   if (sulphurDioxide != null) {
-    _addSubindex(subindices, _Pollutant.sulphurDioxide, sulphurDioxide);
+    _addSubindex(subindices, IqarPollutant.sulphurDioxide, sulphurDioxide);
   }
 
   if (subindices.isEmpty) return null;
@@ -360,58 +265,11 @@ double? _maximumFor(
 
 void _addSubindex(
   List<_Subindex> result,
-  _Pollutant pollutant,
+  IqarPollutant pollutant,
   double rawConcentration,
 ) {
-  final index = _indexFor(pollutant, rawConcentration);
+  final index = computeConamaSubindex(pollutant, rawConcentration);
   if (index != null) result.add(_Subindex(index, pollutant));
-}
-
-int? _indexFor(_Pollutant pollutant, double rawConcentration) {
-  if (!rawConcentration.isFinite || rawConcentration < 0) return null;
-  final concentration = _roundConcentration(
-    rawConcentration,
-    oneDecimal: pollutant == _Pollutant.carbonMonoxide,
-  );
-  final ranges = _breakpoints[pollutant]!;
-  if (concentration > ranges.last.concentrationEnd) return 400;
-
-  for (final range in ranges) {
-    if (concentration < range.concentrationStart ||
-        concentration > range.concentrationEnd) {
-      continue;
-    }
-    final interpolated =
-        range.indexStart +
-        ((range.indexEnd - range.indexStart) /
-                (range.concentrationEnd - range.concentrationStart)) *
-            (concentration - range.concentrationStart);
-    return _roundHalfToEven(interpolated).clamp(0, 400);
-  }
-  return null;
-}
-
-double _roundConcentration(double value, {required bool oneDecimal}) {
-  return oneDecimal
-      ? _roundHalfToEven(value * 10) / 10
-      : _roundHalfToEven(value).toDouble();
-}
-
-int _roundHalfToEven(double value) {
-  final lower = value.floor();
-  final fraction = value - lower;
-  if ((fraction - 0.5).abs() < 1e-9) {
-    return lower.isEven ? lower : lower + 1;
-  }
-  return value.round();
-}
-
-String _bandForIndex(int index) {
-  if (index <= 40) return AirQualityBand.good.name;
-  if (index <= 80) return AirQualityBand.moderate.name;
-  if (index <= 120) return AirQualityBand.poor.name;
-  if (index <= 200) return AirQualityBand.veryPoor.name;
-  return AirQualityBand.severe.name;
 }
 
 String _riskForIndex(int index) {
@@ -440,7 +298,7 @@ String _riskGuidance(String risk) => switch (risk) {
 
 List<Map<String, String>> _recommendationsFor(
   String band,
-  _Pollutant pollutant,
+  IqarPollutant pollutant,
   int index,
 ) {
   final activity = switch (band) {
@@ -476,7 +334,7 @@ List<Map<String, String>> _recommendationsFor(
       'category': 'pollutant',
       'title': 'Poluente com maior subíndice',
       'description':
-          '${_pollutantLabels[pollutant]} determinou o maior subíndice do IQAr ($index) nesta estimativa.',
+          '${pollutant.label} determinou o maior subíndice do IQAr ($index) nesta estimativa.',
     },
   ];
 }

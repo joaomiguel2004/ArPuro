@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:arpuro/features/home/data/air_quality_cache.dart';
 import 'package:arpuro/features/home/data/air_quality_repository.dart';
-import 'package:arpuro/features/home/data/home_location_service.dart';
 import 'package:arpuro/features/home/data/open_meteo_iqar_calculator.dart';
 import 'package:arpuro/features/home/domain/air_quality.dart';
+import 'package:arpuro/features/home/domain/home_location.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,7 +23,7 @@ void main() {
     'Salva o índice e usa o cache marcado como desatualizado se a API falhar',
     () async {
       final source = FakeAirQualityDataSource(reading: fakeReading(index: 42));
-      final repository = AirQualityRepository(
+      final repository = CachedAirQualityRepository(
         source,
         cache: const AirQualityCache(),
       );
@@ -45,7 +45,7 @@ void main() {
   );
 
   test('Sem cache, o erro da API é repassado', () async {
-    final repository = AirQualityRepository(
+    final repository = CachedAirQualityRepository(
       FakeAirQualityDataSource(error: Exception('sem internet')),
       cache: const AirQualityCache(),
     );
@@ -58,7 +58,7 @@ void main() {
       OpenMeteoAirQualityDataSource.requestTimeout,
       const Duration(seconds: 20),
     );
-    final repository = AirQualityRepository(
+    final repository = CachedAirQualityRepository(
       _HangingDataSource(),
       cache: const AirQualityCache(),
       requestTimeout: const Duration(milliseconds: 50),

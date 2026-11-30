@@ -1,3 +1,4 @@
+import 'package:arpuro/features/health/domain/seasonal_forecast.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arpuro/features/home/presentation/home_screen.dart';
 
@@ -19,7 +20,14 @@ void main() {
 
       // Saúde screen content is visible
       expect(find.text('Guia de Saúde'), findsOneWidget);
-      expect(find.text('Qualidade do ar Boa'), findsOneWidget);
+      expect(find.text('Ar Limpo & Seguro'), findsOneWidget);
+      expect(
+        find.text(
+          'Nenhuma restrição para asmáticos e idosos nas próximas 6 horas.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('subíndice'), findsNothing);
       expect(find.text('Como você está respirando hoje?'), findsOneWidget);
       expect(find.text('Recomendações do Dia'), findsOneWidget);
       expect(find.text('Atividades Externas'), findsOneWidget);
@@ -31,17 +39,18 @@ void main() {
       await tester.tap(find.text('Tosse'));
       await tester.pump();
 
-      // Tap Tendência to open Previsão Sazonal sheet
+      // Tap Tendência to open Previsão Sazonal sheet com dados dinâmicos
       await tester.tap(find.text('Tendência'));
       await tester.pumpAndSettle();
 
+      final currentMonth = DateTime.now().month;
       expect(find.text('Previsão Sazonal'), findsOneWidget);
-      expect(find.text('Aracaju, SE • Próximos 4 meses'), findsOneWidget);
-      expect(find.text('SET'), findsOneWidget);
-      expect(find.text('OUT'), findsOneWidget);
-      expect(find.text('NOV'), findsOneWidget);
-      expect(find.text('DEZ'), findsOneWidget);
-      expect(find.text('ALERTA CRÍTICO SE APROXIMA'), findsOneWidget);
+      expect(find.text('Localização atual • Próximos 4 meses'), findsOneWidget);
+      for (var offset = 0; offset < 4; offset++) {
+        final month = ((currentMonth - 1 + offset) % 12) + 1;
+        expect(find.text(seasonalShortMonth(month)), findsOneWidget);
+      }
+      expect(find.text('ALERTA CRÍTICO SAZONAL'), findsOneWidget);
 
       // Dismiss sheet using action button
       await tester.tap(find.text('Entendi, preparar inalador'));

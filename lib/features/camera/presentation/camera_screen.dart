@@ -4,23 +4,22 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import '../data/location_service.dart';
 import '../domain/captured_photo.dart';
+import '../domain/location_service.dart';
 import '../widgets/camera_frame_overlay.dart';
 import '../widgets/camera_round_button.dart';
 import '../widgets/gps_status_pill.dart';
 import '../widgets/shutter_button.dart';
+import 'camera_providers.dart';
 
 enum _CameraStatus { loading, ready, denied, unavailable }
 
-class CameraScreen extends StatefulWidget {
-  final LocationService locationService;
+class CameraScreen extends ConsumerStatefulWidget {
+  final LocationService? locationService;
 
-  const CameraScreen({
-    super.key,
-    this.locationService = const LocationService(),
-  });
+  const CameraScreen({super.key, this.locationService});
 
   /// Abre a câmera em tela cheia e devolve a foto capturada
   /// (ou `null` se o usuário fechar sem fotografar).
@@ -34,10 +33,10 @@ class CameraScreen extends StatefulWidget {
   }
 
   @override
-  State<CameraScreen> createState() => _CameraScreenState();
+  ConsumerState<CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends State<CameraScreen>
+class _CameraScreenState extends ConsumerState<CameraScreen>
     with WidgetsBindingObserver {
   static const double _frameSize = 260;
 
@@ -57,7 +56,9 @@ class _CameraScreenState extends State<CameraScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _locationFuture = widget.locationService.getCurrentLocation();
+    final LocationService locationService =
+        widget.locationService ?? ref.read(cameraLocationServiceProvider);
+    _locationFuture = locationService.getCurrentLocation();
     _locationFuture.then((location) {
       if (!mounted) return;
       setState(() {

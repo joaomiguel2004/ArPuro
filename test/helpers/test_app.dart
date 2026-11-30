@@ -1,14 +1,22 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:arpuro/core/auth/anonymous_auth_service.dart';
 import 'package:arpuro/core/network/connectivity_provider.dart';
-import 'package:arpuro/features/report/data/report_repository.dart';
+import 'package:arpuro/core/utils/exif_sanitizer.dart';
+import 'package:arpuro/features/health/domain/seasonal_forecast.dart';
+import 'package:arpuro/features/health/domain/seasonal_forecast_repository.dart';
+import 'package:arpuro/features/health/presentation/health_providers.dart';
 import 'package:arpuro/features/report/domain/pollution_report.dart';
+import 'package:arpuro/features/report/domain/report_media.dart';
+import 'package:arpuro/features/report/domain/report_media_repository.dart';
 import 'package:arpuro/features/report/domain/report_models.dart';
+import 'package:arpuro/features/report/domain/report_repository.dart';
 import 'package:arpuro/features/report/presentation/report_providers.dart';
 import 'package:arpuro/features/home/data/air_quality_repository.dart';
-import 'package:arpuro/features/home/data/home_location_service.dart';
 import 'package:arpuro/features/home/domain/air_quality.dart';
+import 'package:arpuro/features/home/domain/home_location.dart';
+import 'package:arpuro/features/home/domain/risk_alert_service.dart';
 import 'package:arpuro/features/home/presentation/home_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,15 +31,18 @@ const testLocation = HomeLocation(
 
 HomeAirQuality fakeReading({
   int index = 25,
+  AirQualityBand band = AirQualityBand.good,
+  RespiratoryRisk risk = RespiratoryRisk.low,
+  String? riskGuidance,
   bool isStale = false,
   DateTime? observedAt,
   DateTime? updatedAt,
 }) => HomeAirQuality(
   index: index,
-  band: AirQualityBand.good,
+  band: band,
   bandDescription: 'A qualidade do ar está satisfatória.',
-  risk: RespiratoryRisk.low,
-  riskGuidance: 'Aproveite as atividades ao ar livre.',
+  risk: risk,
+  riskGuidance: riskGuidance ?? 'Aproveite as atividades ao ar livre.',
   dominantPollutant: 'PM2.5',
   observedAt: observedAt ?? DateTime(2026, 11, 24, 10, 0),
   updatedAt: updatedAt ?? DateTime(2026, 11, 24, 10, 18),
@@ -130,11 +141,22 @@ class FakeReportRepository implements ReportRepository {
         latitude: input.latitude,
         longitude: input.longitude,
         geohash: '',
+        photoUrl: input.photoUrl,
+        exifRemoved: input.exifRemoved,
       ),
     );
     _changes.add(null);
     return id;
   }
+
+  @override
+  Future<void> attachPhoto({
+    required String reportId,
+    required String photoUrl,
+  }) async => _update(
+    reportId,
+    (r) => r.copyWithForTest(photoUrl: photoUrl, exifRemoved: true),
+  );
 
   @override
   Future<void> confirm(String reportId) async => _update(
@@ -159,26 +181,156 @@ class FakeReportRepository implements ReportRepository {
 }
 
 extension on PollutionReport {
-  PollutionReport copyWithForTest({int? confirmations, ReportStatus? status}) =>
-      PollutionReport(
-        id: id,
-        category: category,
-        createdAt: createdAt,
-        latitude: latitude,
-        longitude: longitude,
-        geohash: geohash,
-        confirmations: confirmations ?? this.confirmations,
-        status: status ?? this.status,
-      );
+  PollutionReport copyWithForTest({
+    int? confirmations,
+    ReportStatus? status,
+    String? photoUrl,
+    bool? exifRemoved,
+  }) => PollutionReport(
+    id: id,
+    category: category,
+    createdAt: createdAt,
+    latitude: latitude,
+    longitude: longitude,
+    geohash: geohash,
+    photoUrl: photoUrl ?? this.photoUrl,
+    exifRemoved: exifRemoved ?? this.exifRemoved,
+    confirmations: confirmations ?? this.confirmations,
+    status: status ?? this.status,
+  );
+}
+
+class FakeRiskAlertService implements RiskAlertService {
+  final List<HomeAirQuality> alerts = [];
+  int permissionRequests = 0;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return true;
+  }
+
+  @override
+  Future<void> notifyIfCritical(HomeAirQuality reading) async {
+    if (shouldTriggerCriticalAlert(reading)) {
+      alerts.add(reading);
+    }
+  }
+}
+
+class FakeReportMediaRepository implements ReportMediaRepository {
+  final Map<String, Uint8List> pendingBytes = {};
+  final Map<String, Uint8List> uploadedBytes = {};
+  final Map<String, Uint8List> readableFiles = {};
+
+  @override
+  Future<Uint8List?> readCapturedBytes(
+    String path,
+    Future<Uint8List> Function() read,
+  ) async {
+    if (readableFiles.containsKey(path)) return readableFiles[path];
+    if (path.isNotEmpty) return null;
+    try {
+      return await read();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<PreparedReportMedia> preparePhoto(Uint8List rawBytes) async {
+    final sanitized = stripImageMetadata(rawBytes);
+    return PreparedReportMedia(
+      bytes: sanitized,
+      exifRemoved: !hasMetadataSegments(sanitized),
+    );
+  }
+
+  @override
+  Future<String> uploadPreparedPhoto({
+    required String reportId,
+    required Uint8List bytes,
+  }) async {
+    uploadedBytes[reportId] = bytes;
+    return 'https://example.test/denuncias_focos/$reportId.jpg';
+  }
+
+  @override
+  Future<void> enqueuePendingPhoto({
+    required String reportId,
+    required Uint8List bytes,
+  }) async {
+    pendingBytes[reportId] = bytes;
+  }
+
+  @override
+  Future<List<PendingPhotoUpload>> loadPendingUploads() async => [
+    for (final id in pendingBytes.keys)
+      PendingPhotoUpload(reportId: id, queuedAt: DateTime(2026, 11, 29)),
+  ];
+
+  @override
+  Future<List<String>> syncPendingUploads({
+    required bool Function() canContinue,
+    required Future<void> Function(String reportId, String photoUrl) onUploaded,
+  }) async {
+    final ids = List<String>.from(pendingBytes.keys);
+    final uploaded = <String>[];
+    for (final id in ids) {
+      if (!canContinue()) break;
+      final bytes = pendingBytes.remove(id);
+      if (bytes == null) continue;
+      final url = await uploadPreparedPhoto(reportId: id, bytes: bytes);
+      await onUploaded(id, url);
+      uploaded.add(id);
+    }
+    return uploaded;
+  }
+}
+
+class FakeSeasonalForecastDataSource implements SeasonalForecastDataSource {
+  @override
+  Future<SeasonalForecast> fetch(
+    HomeLocation location, {
+    required DateTime now,
+  }) async {
+    final months = [
+      for (var offset = 0; offset < 4; offset++)
+        SeasonalMonthPoint(
+          month: DateTime(now.year - 1, now.month + offset, 1).month,
+          referenceYear: DateTime(now.year - 1, now.month + offset, 1).year,
+          averageIqar: offset == 2 ? 62 : 28 + offset * 6,
+          peakIqar: offset == 2 ? 96 : 36 + offset * 12,
+          band: offset == 2
+              ? AirQualityBand.poor
+              : (offset == 1 ? AirQualityBand.moderate : AirQualityBand.good),
+          dominantPollutant: offset == 2 ? 'MP2,5' : 'Ozônio',
+          relativeFill: offset == 2 ? 1.0 : 0.38 + offset * 0.14,
+        ),
+    ];
+    return SeasonalForecast(
+      locationLabel: location.label,
+      months: months,
+      updatedAt: now.toUtc(),
+      sourceLabel: 'Open-Meteo CAMS (teste) + Firestore',
+    );
+  }
 }
 
 /// Envolve [child] num ProviderScope sem rede, GPS nem Firebase.
 Widget testApp(
   Widget child, {
   AirQualityDataSource? dataSource,
+  SeasonalForecastDataSource? seasonalDataSource,
   AnonymousAuthService? auth,
   ReportRepository? reports,
+  RiskAlertService? riskAlerts,
+  ReportMediaRepository? reportMedia,
   bool isOnline = true,
+  bool isWifi = true,
   bool wrapInMaterialApp = true,
 }) {
   SharedPreferences.setMockInitialValues({});
@@ -189,10 +341,20 @@ Widget testApp(
       airQualityDataSourceProvider.overrideWithValue(
         dataSource ?? FakeAirQualityDataSource(),
       ),
+      seasonalForecastDataSourceProvider.overrideWithValue(
+        seasonalDataSource ?? FakeSeasonalForecastDataSource(),
+      ),
       reportRepositoryProvider.overrideWithValue(
         reports ?? FakeReportRepository(),
       ),
+      riskAlertServiceProvider.overrideWithValue(
+        riskAlerts ?? FakeRiskAlertService(),
+      ),
+      reportMediaRepositoryProvider.overrideWithValue(
+        reportMedia ?? FakeReportMediaRepository(),
+      ),
       isOnlineProvider.overrideWith((ref) => Stream.value(isOnline)),
+      isWifiProvider.overrideWith((ref) => Stream.value(isOnline && isWifi)),
     ],
     child: wrapInMaterialApp ? MaterialApp(home: child) : child,
   );
