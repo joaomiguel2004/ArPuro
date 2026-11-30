@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:camera/camera.dart' show XFile;
-import 'package:arpuro/features/camera/data/location_service.dart';
 import 'package:arpuro/features/camera/domain/captured_photo.dart';
+import 'package:arpuro/features/camera/domain/location_service.dart';
 import 'package:arpuro/features/camera/presentation/camera_screen.dart';
 
 class _FakeLocationService extends LocationService {
@@ -58,10 +59,12 @@ void main() {
   group('CameraScreen', () {
     testWidgets('shows viewfinder UI and active GPS', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: CameraScreen(
-            locationService: _FakeLocationService(
-              (latitude: -10.9472, longitude: -37.0731),
+        const ProviderScope(
+          child: MaterialApp(
+            home: CameraScreen(
+              locationService: _FakeLocationService(
+                (latitude: -10.9472, longitude: -37.0731),
+              ),
             ),
           ),
         ),
@@ -77,8 +80,10 @@ void main() {
 
     testWidgets('shows GPS unavailable when location fails', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: CameraScreen(locationService: _FakeLocationService(null)),
+        const ProviderScope(
+          child: MaterialApp(
+            home: CameraScreen(locationService: _FakeLocationService(null)),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -91,22 +96,24 @@ void main() {
       var popped = false;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    result = await Navigator.of(context).push<CapturedPhoto>(
-                      MaterialPageRoute(
-                        builder: (_) => const CameraScreen(
-                          locationService: _FakeLocationService(null),
+        ProviderScope(
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      result = await Navigator.of(context).push<CapturedPhoto>(
+                        MaterialPageRoute(
+                          builder: (_) => const CameraScreen(
+                            locationService: _FakeLocationService(null),
+                          ),
                         ),
-                      ),
-                    );
-                    popped = true;
-                  },
-                  child: const Text('Abrir'),
+                      );
+                      popped = true;
+                    },
+                    child: const Text('Abrir'),
+                  ),
                 ),
               ),
             ),

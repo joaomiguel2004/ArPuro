@@ -1,15 +1,90 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/connectivity_provider.dart';
+import '../../../core/utils/geo_distance.dart';
 import '../../home/presentation/home_providers.dart';
+import '../data/report_media_repository.dart';
 import '../data/report_repository.dart';
 import '../domain/pollution_report.dart';
+import '../domain/report_media_repository.dart';
 import '../domain/report_models.dart';
+import '../domain/report_repository.dart';
 
 final reportRepositoryProvider = Provider<ReportRepository>(
   (ref) => FirestoreReportRepository(),
 );
+
+final reportMediaRepositoryProvider = Provider<ReportMediaRepository>(
+  (ref) => FirebaseReportMediaRepository(),
+);
+
+final confirmedReportsRepositoryProvider = Provider<ConfirmedReportsRepository>(
+  (ref) => const LocalConfirmedReportsRepository(),
+);
+
+final pendingPhotoIdsProvider =
+    AsyncNotifierProvider<PendingPhotoIdsNotifier, Set<String>>(
+      PendingPhotoIdsNotifier.new,
+    );
+
+/// Mantém a lista de denúncias com foto aguardando Wi-Fi e sincroniza quando
+/// houver conexão Wi-Fi ativa.
+class PendingPhotoIdsNotifier extends AsyncNotifier<Set<String>> {
+  bool _isSyncing = false;
+
+  @override
+  Future<Set<String>> build() async {
+    final pending = await ref
+        .watch(reportMediaRepositoryProvider)
+        .loadPendingUploads();
+    return {for (final item in pending) item.reportId};
+  }
+
+  Future<void> enqueue(String reportId, Uint8List bytes) async {
+    await ref
+        .read(reportMediaRepositoryProvider)
+        .enqueuePendingPhoto(reportId: reportId, bytes: bytes);
+    final current = state.asData?.value ?? <String>{};
+    state = AsyncData({...current, reportId});
+  }
+
+  Future<void> syncNow() async {
+    if (_isSyncing) return;
+    _isSyncing = true;
+    try {
+      final mediaRepo = ref.read(reportMediaRepositoryProvider);
+      final reportRepo = ref.read(reportRepositoryProvider);
+      await mediaRepo.syncPendingUploads(
+        canContinue: () {
+          final online = ref.read(isOnlineProvider).asData?.value ?? false;
+          final wifi = ref.read(isWifiProvider).asData?.value ?? false;
+          return online && wifi;
+        },
+        onUploaded: (reportId, photoUrl) =>
+            reportRepo.attachPhoto(reportId: reportId, photoUrl: photoUrl),
+      );
+      final remaining = await mediaRepo.loadPendingUploads();
+      state = AsyncData({for (final item in remaining) item.reportId});
+    } finally {
+      _isSyncing = false;
+    }
+  }
+}
+
+/// Observa conectividade Wi-Fi e dispara o envio de fotos pendentes (RNF04).
+final reportMediaSyncControllerProvider = Provider<void>((ref) {
+  final online = ref.watch(isOnlineProvider).asData?.value ?? false;
+  final wifi = ref.watch(isWifiProvider).asData?.value ?? false;
+  final pending =
+      ref.watch(pendingPhotoIdsProvider).asData?.value ?? const <String>{};
+
+  if (online && wifi && pending.isNotEmpty) {
+    unawaited(ref.read(pendingPhotoIdsProvider.notifier).syncNow());
+  }
+});
 
 final reportsProvider = StreamProvider<List<PollutionReport>>(
   (ref) => ref.watch(reportRepositoryProvider).watchReports(),
@@ -38,7 +113,7 @@ MapReport toMapReport(
   required ({double latitude, double longitude}) center,
   required DateTime now,
 }) {
-  final meters = Geolocator.distanceBetween(
+  final meters = distanceBetweenMeters(
     center.latitude,
     center.longitude,
     report.latitude,
@@ -56,6 +131,8 @@ MapReport toMapReport(
     normalizedX: position.x,
     normalizedY: position.y,
     hasPlume: report.category == ReportCategory.queimada,
+    photoUrl: report.photoUrl,
+    exifRemoved: report.exifRemoved,
     isPendingSync: report.isPendingSync,
   );
 }
@@ -101,19 +178,16 @@ String _coordinatesLabel(double lat, double lng) =>
 /// Ids das denúncias que este aparelho criou ou já confirmou, para não
 /// confirmar duas vezes. Fica só no aparelho, nunca vai para o Firestore.
 class ConfirmedReportsNotifier extends AsyncNotifier<Set<String>> {
-  static const _key = 'confirmed_report_ids';
+  ConfirmedReportsRepository get _repository =>
+      ref.read(confirmedReportsRepositoryProvider);
 
   @override
-  Future<Set<String>> build() async {
-    final preferences = await SharedPreferences.getInstance();
-    return (preferences.getStringList(_key) ?? const []).toSet();
-  }
+  Future<Set<String>> build() => _repository.loadConfirmedIds();
 
   Future<void> add(String reportId) async {
     final updated = {...state.asData?.value ?? await future, reportId};
     state = AsyncData(updated);
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setStringList(_key, updated.toList());
+    await _repository.saveConfirmedIds(updated);
   }
 }
 

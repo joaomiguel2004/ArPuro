@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../camera/domain/captured_photo.dart';
 import '../../home/presentation/home_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../profile/presentation/settings_providers.dart';
 import '../domain/pollution_report.dart';
 import '../domain/report_models.dart';
 import '../widgets/anonymous_toggle_card.dart';
@@ -33,7 +37,8 @@ class NewReportScreen extends ConsumerStatefulWidget {
 
 class _NewReportScreenState extends ConsumerState<NewReportScreen> {
   ReportCategory _selectedCategory = ReportCategory.queimada;
-  bool _isAnonymous = true;
+  bool _manualAnonymous = true;
+  bool _didToggleAnonymous = false;
   bool _isSubmitting = false;
 
   /// GPS da foto; sem ele, a última posição conhecida da Home.
@@ -46,6 +51,10 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
     if (home == null) return null;
     return (latitude: home.latitude, longitude: home.longitude);
   }
+
+  Future<Uint8List?> _readPhotoBytes(CapturedPhoto photo) => ref
+      .read(reportMediaRepositoryProvider)
+      .readCapturedBytes(photo.file.path, photo.file.readAsBytes);
 
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
@@ -63,6 +72,23 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
 
     setState(() => _isSubmitting = true);
     try {
+      Uint8List? preparedPhotoBytes;
+      var exifRemoved = false;
+      final photo = widget.photo;
+      if (photo != null) {
+        final rawBytes = await _readPhotoBytes(photo);
+        if (rawBytes != null && rawBytes.isNotEmpty) {
+          final prepared = await ref
+              .read(reportMediaRepositoryProvider)
+              .preparePhoto(rawBytes);
+          preparedPhotoBytes = prepared.bytes;
+          exifRemoved = prepared.exifRemoved;
+        }
+      }
+
+      final online = ref.read(isOnlineProvider).asData?.value ?? false;
+      final wifi = ref.read(isWifiProvider).asData?.value ?? false;
+
       // A denúncia é sempre anônima no Firestore: o switch não envia nome
       // nem UID (escopo, seção 5.1).
       final reportId = await ref
@@ -70,11 +96,38 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
           .create(
             NewReportInput(
               category: _selectedCategory,
-              createdAt: widget.photo?.capturedAt ?? DateTime.now(),
+              createdAt: photo?.capturedAt ?? DateTime.now(),
               latitude: location.latitude,
               longitude: location.longitude,
+              exifRemoved: exifRemoved,
             ),
           );
+
+      if (preparedPhotoBytes != null) {
+        if (online && wifi) {
+          try {
+            final photoUrl = await ref
+                .read(reportMediaRepositoryProvider)
+                .uploadPreparedPhoto(
+                  reportId: reportId,
+                  bytes: preparedPhotoBytes,
+                )
+                .timeout(const Duration(seconds: 12));
+            await ref
+                .read(reportRepositoryProvider)
+                .attachPhoto(reportId: reportId, photoUrl: photoUrl);
+          } catch (_) {
+            await ref
+                .read(pendingPhotoIdsProvider.notifier)
+                .enqueue(reportId, preparedPhotoBytes);
+          }
+        } else {
+          await ref
+              .read(pendingPhotoIdsProvider.notifier)
+              .enqueue(reportId, preparedPhotoBytes);
+        }
+      }
+
       await ref.read(confirmedReportsProvider.notifier).add(reportId);
 
       final gain = await ref
@@ -94,6 +147,12 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
   @override
   Widget build(BuildContext context) {
     final isOffline = ref.watch(isOnlineProvider).asData?.value == false;
+    final isWifi = ref.watch(isWifiProvider).asData?.value ?? true;
+    final anonymousDefault =
+        ref.watch(appSettingsProvider).asData?.value.anonymousByDefault ?? true;
+    final isAnonymous = _didToggleAnonymous
+        ? _manualAnonymous
+        : anonymousDefault;
 
     return Column(
       children: [
@@ -127,6 +186,9 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
                 if (isOffline) ...[
                   const OfflineWarningBanner(),
                   const SizedBox(height: 16),
+                ] else if (widget.photo != null && !isWifi) ...[
+                  const _WifiQueueNoticeBanner(),
+                  const SizedBox(height: 16),
                 ],
                 PhotoPreviewCard(
                   photo: widget.photo,
@@ -140,8 +202,11 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
                 ),
                 const SizedBox(height: 20),
                 AnonymousToggleCard(
-                  isAnonymous: _isAnonymous,
-                  onChanged: (value) => setState(() => _isAnonymous = value),
+                  isAnonymous: isAnonymous,
+                  onChanged: (value) => setState(() {
+                    _didToggleAnonymous = true;
+                    _manualAnonymous = value;
+                  }),
                 ),
                 const SizedBox(height: 20),
                 SizedBox(
@@ -196,12 +261,16 @@ class _OfflinePill extends StatelessWidget {
           children: [
             Icon(Icons.cloud_off_outlined, size: 14, color: AppColors.warning),
             SizedBox(width: 6),
-            Text(
-              'Offline',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                'Offline',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -234,16 +303,55 @@ class _LocationAttachedPill extends StatelessWidget {
               color: Color(0xFF10B981),
             ),
             SizedBox(width: 6),
-            Text(
-              'Localização Anexada',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                'Localização Anexada',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WifiQueueNoticeBanner extends StatelessWidget {
+  const _WifiQueueNoticeBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFBFDBFE)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.wifi_off_outlined, size: 20, color: Color(0xFF1D4ED8)),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Sem Wi-Fi no momento. A foto comprimida (sem EXIF) será enviada automaticamente quando houver Wi-Fi.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF1E3A8A),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

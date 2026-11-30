@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:arpuro/features/home/data/home_location_service.dart';
+import 'package:arpuro/features/home/domain/home_location.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';

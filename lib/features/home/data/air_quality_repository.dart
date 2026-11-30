@@ -4,9 +4,10 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../domain/air_quality.dart';
+import '../domain/air_quality_repository.dart';
+import '../domain/home_location.dart';
 import 'air_quality_cache.dart';
 import 'air_quality_json.dart';
-import 'home_location_service.dart';
 import 'open_meteo_iqar_calculator.dart';
 
 abstract interface class AirQualityDataSource {
@@ -55,12 +56,12 @@ class OpenMeteoAirQualityDataSource implements AirQualityDataSource {
   }
 }
 
-class AirQualityRepository {
+class CachedAirQualityRepository implements AirQualityRepository {
   final AirQualityDataSource _dataSource;
   final AirQualityCache? _cache;
   final Duration requestTimeout;
 
-  const AirQualityRepository(
+  const CachedAirQualityRepository(
     this._dataSource, {
     this._cache,
     this.requestTimeout = OpenMeteoAirQualityDataSource.requestTimeout,
@@ -68,6 +69,7 @@ class AirQualityRepository {
 
   /// Consulta o Open-Meteo e guarda o resultado localmente.
   /// Se a rede falhar, mostra o último resultado salvo como desatualizado.
+  @override
   Future<HomeAirQuality> getCurrent(HomeLocation location) async {
     try {
       final reading = await _dataSource.fetch(location).timeout(requestTimeout);

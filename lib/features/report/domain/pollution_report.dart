@@ -44,11 +44,15 @@ class NewReportInput {
   final DateTime createdAt;
   final double latitude;
   final double longitude;
+  final String? photoUrl;
+  final bool exifRemoved;
 
   const NewReportInput({
     required this.category,
     required this.createdAt,
     required this.latitude,
     required this.longitude,
+    this.photoUrl,
+    this.exifRemoved = false,
   });
 }

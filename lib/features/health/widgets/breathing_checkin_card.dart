@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../domain/breathing_status.dart';
 
-enum BreathingStatus { optimal, fatigue, cough }
+export '../domain/breathing_status.dart';
 
 class BreathingCheckinCard extends StatefulWidget {
   final BreathingStatus initialStatus;
@@ -30,6 +31,14 @@ class _BreathingCheckinCardState extends State<BreathingCheckinCard> {
   void initState() {
     super.initState();
     _selected = widget.initialStatus;
+  }
+
+  @override
+  void didUpdateWidget(covariant BreathingCheckinCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialStatus != widget.initialStatus) {
+      _selected = widget.initialStatus;
+    }
   }
 
   void _select(BreathingStatus status) {
@@ -106,7 +115,7 @@ class _CheckinOptionTile extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFF0F9FF) : AppColors.background,
           borderRadius: BorderRadius.circular(16),
@@ -120,12 +129,18 @@ class _CheckinOptionTile extends StatelessWidget {
           children: [
             Text(emoji, style: const TextStyle(fontSize: 26)),
             const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? const Color(0xFF2563EB) : AppColors.textMuted,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  color: isSelected
+                      ? const Color(0xFF2563EB)
+                      : AppColors.textMuted,
+                ),
               ),
             ),
           ],

@@ -4,60 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class HomeLocation {
-  final double latitude;
-  final double longitude;
-  final bool isLastKnown;
-  final DateTime? positionTime;
-  final bool permissionPermanentlyDenied;
-
-  const HomeLocation({
-    required this.latitude,
-    required this.longitude,
-    required this.isLastKnown,
-    required this.positionTime,
-    this.permissionPermanentlyDenied = false,
-  });
-
-  HomeLocation withPermissionPermanentlyDenied() => HomeLocation(
-    latitude: latitude,
-    longitude: longitude,
-    isLastKnown: isLastKnown,
-    positionTime: positionTime,
-    permissionPermanentlyDenied: true,
-  );
-
-  String get label =>
-      isLastKnown ? 'Última localização conhecida' : 'Localização atual';
-}
-
-class NoHomeLocationException implements Exception {
-  const NoHomeLocationException();
-
-  @override
-  String toString() =>
-      'Não há uma localização conhecida. Ative a localização e tente novamente.';
-}
+import '../domain/home_location.dart';
 
 /// Uses a fresh GPS fix when available and otherwise reuses the last position
 /// saved by the operating system or by this app. It never substitutes a city.
-class LocationPermissionDeniedException implements Exception {
-  const LocationPermissionDeniedException();
-
-  @override
-  String toString() =>
-      'Permita o acesso à localização para encontrar sua região.';
-}
-
-class LocationPermissionPermanentlyDeniedException implements Exception {
-  const LocationPermissionPermanentlyDeniedException();
-
-  @override
-  String toString() =>
-      'A permissão de localização foi bloqueada. Ative-a nas configurações do app.';
-}
-
-class HomeLocationService {
+class HomeLocationService implements HomeLocationRepository {
   static const _latitudeKey = 'home_location_latitude';
   static const _longitudeKey = 'home_location_longitude';
   static const _timeKey = 'home_location_time';
@@ -68,6 +19,10 @@ class HomeLocationService {
 
   const HomeLocationService({this.isWeb = kIsWeb});
 
+  @override
+  Future<bool> openAppSettings() => Geolocator.openAppSettings();
+
+  @override
   Future<HomeLocation> getLocation() async {
     final savedLocation = await _readSavedLocation();
     final platformLocation = isWeb ? null : await _readPlatformLastKnown();

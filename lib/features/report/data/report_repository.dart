@@ -2,26 +2,11 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/pollution_report.dart';
+import '../domain/report_repository.dart';
 import 'report_model.dart';
-
-/// CRUD das denúncias. Não há exclusão: o histórico é preservado para que
-/// infratores não apaguem registros (decisão do CRUD da Unidade I).
-abstract interface class ReportRepository {
-  /// Denúncias mais recentes, atualizadas em tempo real.
-  Stream<List<PollutionReport>> watchReports();
-
-  /// Cria a denúncia e devolve o id. Sem internet, ela fica salva no
-  /// aparelho e é enviada automaticamente quando a conexão voltar.
-  Future<String> create(NewReportInput input);
-
-  /// "Eu também vi isso": soma uma confirmação.
-  Future<void> confirm(String reportId);
-
-  /// Sinaliza o foco como resolvido.
-  Future<void> markResolved(String reportId);
-}
 
 class FirestoreReportRepository implements ReportRepository {
   static const _limit = 200;
@@ -64,6 +49,20 @@ class FirestoreReportRepository implements ReportRepository {
   }
 
   @override
+  Future<void> attachPhoto({
+    required String reportId,
+    required String photoUrl,
+  }) async {
+    _sync(
+      _reports.doc(reportId).update({
+        'midiaGeo.fotoUrl': photoUrl,
+        'midiaGeo.semExif': true,
+      }),
+      'anexar foto em $reportId',
+    );
+  }
+
+  @override
   Future<void> confirm(String reportId) async {
     _sync(
       _reports.doc(reportId).update({'confirmacoes': FieldValue.increment(1)}),
@@ -88,5 +87,23 @@ class FirestoreReportRepository implements ReportRepository {
         debugPrint('Falha ao $action no Firestore: $error');
       }),
     );
+  }
+}
+
+class LocalConfirmedReportsRepository implements ConfirmedReportsRepository {
+  static const _key = 'confirmed_report_ids';
+
+  const LocalConfirmedReportsRepository();
+
+  @override
+  Future<Set<String>> loadConfirmedIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    return (preferences.getStringList(_key) ?? const []).toSet();
+  }
+
+  @override
+  Future<void> saveConfirmedIds(Set<String> ids) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(_key, ids.toList());
   }
 }

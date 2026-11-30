@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../home/domain/air_quality.dart';
 import '../../home/presentation/home_providers.dart';
+import '../../profile/domain/app_settings.dart';
+import '../../profile/presentation/settings_providers.dart';
+import '../domain/health_guidance.dart';
 import '../widgets/breathing_checkin_card.dart';
 import '../widgets/seasonal_alert_card.dart';
 import '../widgets/seasonal_forecast_sheet.dart';
+import 'health_providers.dart';
 
 class HealthScreen extends ConsumerWidget {
   const HealthScreen({super.key});
@@ -15,6 +19,16 @@ class HealthScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final airQualityState = ref.watch(homeAirQualityProvider);
     final reading = airQualityState.asData?.value;
+    final seasonalSummary =
+        ref.watch(seasonalForecastProvider).asData?.value.toCardSummary();
+    final settings =
+        ref.watch(appSettingsProvider).asData?.value ?? const AppSettings();
+    final recommendations = reading == null
+        ? const <AirQualityRecommendation>[]
+        : buildPersonalizedRecommendations(
+            reading: reading,
+            settings: settings,
+          );
     final statusLabel = reading == null
         ? (airQualityState.hasError ? 'Dados indisponíveis' : 'Atualizando')
         : reading.isStale
@@ -55,10 +69,16 @@ class HealthScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
                 _AirQualityBanner(state: airQualityState),
                 const SizedBox(height: 16),
-                const BreathingCheckinCard(),
+                BreathingCheckinCard(
+                  initialStatus: settings.breathingStatus,
+                  onChanged: (status) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setBreathingStatus(status),
+                ),
                 const SizedBox(height: 16),
                 SeasonalAlertCard(
                   onTrendTap: () => SeasonalForecastSheet.show(context),
+                  summary: seasonalSummary,
                 ),
                 const SizedBox(height: 24),
                 const Text(
@@ -77,14 +97,14 @@ class HealthScreen extends ConsumerWidget {
                     description: 'Elas serão exibidas quando o índice de qualidade do ar for carregado.',
                   )
                 else
-                  for (var i = 0; i < reading.recommendations.length; i++) ...[
+                  for (var i = 0; i < recommendations.length; i++) ...[
                     if (i > 0) const SizedBox(height: 12),
                     _RecommendationCard(
                       icon: _recommendationIcon(
-                        reading.recommendations[i].category,
+                        recommendations[i].category,
                       ),
-                      title: reading.recommendations[i].title,
-                      description: reading.recommendations[i].description,
+                      title: recommendations[i].title,
+                      description: recommendations[i].description,
                     ),
                   ],
               ],
@@ -103,6 +123,7 @@ class HealthScreen extends ConsumerWidget {
   static IconData _recommendationIcon(String category) => switch (category) {
     'activity' => Icons.directions_run,
     'sensitive_groups' => Icons.health_and_safety_outlined,
+    'symptom' => Icons.monitor_heart_outlined,
     'pollutant' => Icons.air,
     _ => Icons.info_outline,
   };
@@ -136,12 +157,16 @@ class _HealthStatusPill extends StatelessWidget {
                   : const Color(0xFF10B981),
             ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
