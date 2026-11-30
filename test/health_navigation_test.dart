@@ -20,7 +20,14 @@ void main() {
 
       // Saúde screen content is visible
       expect(find.text('Guia de Saúde'), findsOneWidget);
-      expect(find.text('Qualidade do ar Boa'), findsOneWidget);
+      expect(find.text('Ar Limpo & Seguro'), findsOneWidget);
+      expect(
+        find.text(
+          'Nenhuma restrição para asmáticos e idosos nas próximas 6 horas.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('subíndice'), findsNothing);
       expect(find.text('Como você está respirando hoje?'), findsOneWidget);
       expect(find.text('Recomendações do Dia'), findsOneWidget);
       expect(find.text('Atividades Externas'), findsOneWidget);

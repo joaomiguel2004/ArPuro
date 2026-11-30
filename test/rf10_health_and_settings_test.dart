@@ -66,6 +66,18 @@ void main() {
     expect(titles, isNot(contains('Cuidados para Asma')));
   });
 
+  test('RF10: banner amigável da aba Saúde evita termos técnicos em todas as faixas', () {
+    for (final band in AirQualityBand.values) {
+      final banner = buildFriendlyHealthBanner(
+        fakeReading(index: 25, band: band, isStale: band == AirQualityBand.good),
+      );
+      expect(banner.title, isNotEmpty);
+      expect(banner.description, isNot(contains('IQAr')));
+      expect(banner.description, isNot(contains('subíndice')));
+      expect(banner.description, isNot(contains('MP2,5')));
+    }
+  });
+
   testWidgets(
     'RF10: chips de saúde no Perfil atualizam recomendações personalizadas na aba Saúde',
     (WidgetTester tester) async {

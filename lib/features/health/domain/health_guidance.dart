@@ -12,6 +12,48 @@ class SeasonalAlertSummary {
   });
 }
 
+class FriendlyHealthBanner {
+  final String title;
+  final String description;
+
+  const FriendlyHealthBanner({
+    required this.title,
+    required this.description,
+  });
+}
+
+/// Traduz a faixa do ar para uma mensagem direta e amigável (sem termos
+/// técnicos como subíndice ou siglas de poluentes) no alerta da aba Saúde.
+FriendlyHealthBanner buildFriendlyHealthBanner(HomeAirQuality reading) {
+  final (title, baseDescription) = switch (reading.band) {
+    AirQualityBand.good => (
+      'Ar Limpo & Seguro',
+      'Nenhuma restrição para asmáticos e idosos nas próximas 6 horas.',
+    ),
+    AirQualityBand.moderate => (
+      'Atenção Moderada',
+      'Pessoas com asma, crianças ou idosos devem observar desconforto ao ar livre.',
+    ),
+    AirQualityBand.poor => (
+      'Cuidado ao Sair',
+      'Reduza esforços ao ar livre e mantenha seu alívio respiratório por perto.',
+    ),
+    AirQualityBand.veryPoor => (
+      'Ar Prejudicial à Saúde',
+      'Evite atividades ao ar livre e prefira permanecer em locais fechados e arejados.',
+    ),
+    AirQualityBand.severe => (
+      'Alerta Crítico de Ar',
+      'Evite sair sem necessidade, feche janelas e procure ajuda se sentir falta de ar.',
+    ),
+  };
+
+  final description = reading.isStale
+      ? '$baseDescription Exibindo a última leitura salva.'
+      : baseDescription;
+  return FriendlyHealthBanner(title: title, description: description);
+}
+
 /// Gera a lista de recomendações do dia combinando o IQAr atual, os grupos
 /// sensíveis ativados no Perfil e os sintomas informados no check-in diário.
 List<AirQualityRecommendation> buildPersonalizedRecommendations({

@@ -184,18 +184,21 @@ class _AirQualityBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return state.when(
-      data: (reading) => _StatusBanner(
-        color: Color(reading.risk.colorValue),
-        backgroundColor: Color(reading.risk.backgroundColorValue),
-        title: 'Qualidade do ar ${reading.band.label}',
-        description:
-            '${reading.qualityDescription} IQAr ${reading.index}; poluente de maior subíndice: ${reading.dominantPollutant}.${reading.isStale ? ' Dados desatualizados.' : ''}',
-      ),
+      data: (reading) {
+        final friendly = buildFriendlyHealthBanner(reading);
+        return _StatusBanner(
+          color: Color(reading.risk.colorValue),
+          backgroundColor: Color(reading.risk.backgroundColorValue),
+          title: friendly.title,
+          description: friendly.description,
+        );
+      },
       loading: () => const _StatusBanner(
         color: AppColors.textMuted,
         backgroundColor: AppColors.subtleBg,
-        title: 'Carregando qualidade do ar',
-        description: 'As recomendações serão atualizadas com o IQAr atual.',
+        title: 'Analisando a qualidade do ar',
+        description:
+            'As orientações serão atualizadas para a sua região em instantes.',
       ),
       error: (error, stackTrace) => const _StatusBanner(
         color: AppColors.textMuted,
@@ -224,14 +227,14 @@ class _StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 48,
@@ -240,7 +243,7 @@ class _StatusBanner extends StatelessWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(Icons.air, size: 24, color: color),
+            child: Center(child: _PulseWaveIcon(color: color)),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -250,15 +253,16 @@ class _StatusBanner extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
                     color: color,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   description,
-                  style: TextStyle(fontSize: 13, color: color, height: 1.4),
+                  style: TextStyle(fontSize: 13.5, color: color, height: 1.4),
                 ),
               ],
             ),
@@ -267,6 +271,53 @@ class _StatusBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PulseWaveIcon extends StatelessWidget {
+  final Color color;
+
+  const _PulseWaveIcon({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: CustomPaint(painter: _PulseWavePainter(color: color)),
+    );
+  }
+}
+
+class _PulseWavePainter extends CustomPainter {
+  final Color color;
+
+  const _PulseWavePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final path = Path()
+      ..moveTo(0, h * 0.5)
+      ..lineTo(w * 0.25, h * 0.5)
+      ..lineTo(w * 0.4, h * 0.16)
+      ..lineTo(w * 0.6, h * 0.84)
+      ..lineTo(w * 0.75, h * 0.5)
+      ..lineTo(w, h * 0.5);
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PulseWavePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _RecommendationCard extends StatelessWidget {
