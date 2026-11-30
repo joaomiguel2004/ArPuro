@@ -89,14 +89,14 @@ flowchart TD
 | **5** | **Funcionalidades** | | |
 | 5.1 | Autenticação anônima | `signInAnonymously()` do Firebase Auth, sem login nem dado pessoal; UID usado só nas regras de segurança e nas preferências, nunca nas denúncias | Concluído |
 | 5.2 | API de qualidade do ar e cache | HTTP + JSON, timeout de 10 s, cache com validade e aviso "Desatualizado" | Concluído |
-| 5.3 | CRUD de denúncias | Criar, listar e confirmar/resolver denúncias no Firestore | Concluído |
+| 5.3 | CRUD de denúncias | Criar, listar, confirmar e resolver denúncias no Firestore; o foco só é resolvido com 3 votos "Foi resolvido" de sessões diferentes (`docs/moderacao.md`) | Concluído |
 | 5.4 | Upload de fotos | Compressão, remoção do EXIF e envio ao Cloud Firestore (coleção `fotos_denuncias`, custo zero); moderação das fotos (`docs/moderacao.md`) | Concluído |
 | 5.5 | Sincronização offline | Fila local de denúncias e envio quando houver conexão | Concluído |
 | 5.6 | Mapa OpenStreetMap | Mapa real com `flutter_map` (substitui o Google Maps por custo zero), marcadores coloridos, agrupamento, localização, busca de bairros e vento | Concluído |
 | 5.7 | Alertas, histórico e PDF | Alerta de ar crítico concluído; faltam favoritos, histórico, gráficos e exportação | Em andamento |
 | 5.8 | Perfil local e XP | Nome padrão "Usuário" editável, XP e nível por denúncia e por validação, contadores e avisos, tudo salvo só no aparelho com `shared_preferences` | Concluído |
 | **6** | **Qualidade** | | |
-| 6.1 | Testes automatizados | Testes de widget e de unidade (mínimo de três); 64 testes passando | Concluído |
+| 6.1 | Testes automatizados | Testes de widget e de unidade (mínimo de três); 65 testes passando | Concluído |
 | 6.2 | Testes no emulador | Execução do app completo no Android | Contínuo |
 | 6.3 | Correção de bugs | Inclui erros de código gerado por IA | Contínuo |
 | **7** | **Entrega Final** | | |

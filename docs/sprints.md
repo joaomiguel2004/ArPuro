@@ -91,14 +91,15 @@ O código é desenvolvido em branches de cada integrante, integrado na branch `d
 | Otimização do mapa para aparelhos de entrada (RNF03: marcadores em até 3 s) | Aditivo | João Miguel | — | Concluída (falta medir em aparelho real) |
 | Foto no detalhe do foco e moderação das fotos (denúncia pela comunidade, foto embaçada e revisão da equipe, ver `docs/moderacao.md`) | Aditivo | João Miguel | — | Concluída |
 | Perfil integrado: XP por denúncia e por validação, validações feitas e recebidas, avisos no sino | Aditivo | João Miguel | — | Concluída |
+| Resolução por votação: o foco só sai do mapa com 3 votos "Foi resolvido" de sessões diferentes, garantido pelas regras do Firestore | Aditivo | João Miguel | `5798d54` | Concluída |
 | Favoritos, histórico diário e gráficos | Aditivo | — | — | Pendente |
 | Filtro do mapa por intervalo de tempo (RF11) | Aditivo | — | — | Pendente |
 | Exportação dos dados em PDF | Aditivo | — | — | Pendente |
-| Revisão e ampliação dos testes automatizados (mínimo de três) | Aditivo | Todos | — | Concluída (64 testes passando) |
+| Revisão e ampliação dos testes automatizados (mínimo de três) | Aditivo | Todos | — | Concluída (65 testes passando) |
 | Revisão final da documentação, README e CHANGELOG | b), c) ii | João Miguel (documentação) | — | Em andamento |
 | Apresentação para a defesa em 02/12 | Observação 2 | — | — | Pendente |
 
-**Resultado parcial:** as denúncias são gravadas no Firestore e aparecem em tempo real em um mapa real do OpenStreetMap, nas coordenadas do GPS. A foto é comprimida, limpa de EXIF e enviada ao Firestore em segundo plano, sem atrasar o envio da denúncia. O detalhe do foco mostra a foto embaçada, que pode ser denunciada pela comunidade; com 3 denúncias ela some para todos até a revisão da equipe. O perfil ganha XP por denúncia, por validação feita e por confirmação recebida, e avisa no sino quando uma denúncia é confirmada ou resolvida.
+**Resultado parcial:** as denúncias são gravadas no Firestore e aparecem em tempo real em um mapa real do OpenStreetMap, nas coordenadas do GPS. A foto é comprimida, limpa de EXIF e enviada ao Firestore em segundo plano, sem atrasar o envio da denúncia. O detalhe do foco mostra a foto embaçada, que pode ser denunciada pela comunidade; com 3 denúncias ela some para todos até a revisão da equipe. O perfil ganha XP por denúncia, por validação feita e por confirmação recebida, e avisa no sino quando uma denúncia é confirmada ou resolvida. Um foco só é dado como resolvido quando 3 pessoas diferentes tocam em "Foi resolvido".
 
 **Mudanças de planejamento:** para manter o custo zero (plano gratuito Spark), o Google Maps foi trocado pelo OpenStreetMap e o Firebase Storage pelo Cloud Firestore. As regras de segurança do Firestore foram ampliadas para as fotos e para a moderação e testadas no emulador do Firebase.
 
