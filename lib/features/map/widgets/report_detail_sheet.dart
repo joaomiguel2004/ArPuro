@@ -42,9 +42,23 @@ class ReportDetailSheet extends ConsumerWidget {
   Future<void> _resolve(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     Navigator.of(context).pop();
-    await ref.read(reportRepositoryProvider).markResolved(report.id);
+    final sent = await ref
+        .read(resolutionVotesProvider.notifier)
+        .vote(report.id);
+    const limit = PollutionReport.resolutionVoteLimit;
+    final votes = report.resolutionVotes + 1;
     messenger?.showSnackBar(
-      const SnackBar(content: Text('Foco marcado como resolvido.')),
+      SnackBar(
+        content: Text(
+          !sent
+              ? 'Sem conexão com o servidor. Tente de novo mais tarde.'
+              : votes >= limit
+              ? 'Obrigado! Com seu voto, o foco foi marcado como resolvido.'
+              : 'Obrigado! Seu voto foi registrado ($votes de $limit). '
+                    'O foco sai do mapa quando $limit pessoas confirmarem '
+                    'que foi resolvido.',
+        ),
+      ),
     );
   }
 
@@ -61,6 +75,9 @@ class ReportDetailSheet extends ConsumerWidget {
     final color = report.category.markerColor;
     final alreadyConfirmed =
         ref.watch(confirmedReportsProvider).asData?.value.contains(report.id) ??
+        false;
+    final alreadyVotedResolved =
+        ref.watch(resolutionVotesProvider).asData?.value.contains(report.id) ??
         false;
     final isPendingPhoto =
         ref.watch(pendingPhotoIdsProvider).asData?.value.contains(report.id) ??
@@ -283,9 +300,16 @@ class ReportDetailSheet extends ConsumerWidget {
                 style: _actionStyle(AppColors.primary),
               );
               final resolveBtn = OutlinedButton.icon(
-                onPressed: () => _resolve(context, ref),
-                icon: const Icon(Icons.task_alt, size: 16),
-                label: const Text('Foi resolvido'),
+                onPressed: alreadyVotedResolved
+                    ? null
+                    : () => _resolve(context, ref),
+                icon: Icon(
+                  alreadyVotedResolved ? Icons.check : Icons.task_alt,
+                  size: 16,
+                ),
+                label: Text(
+                  alreadyVotedResolved ? 'Voto registrado' : 'Foi resolvido',
+                ),
                 style: _actionStyle(AppColors.textMain),
               );
 
@@ -308,6 +332,19 @@ class ReportDetailSheet extends ConsumerWidget {
               );
             },
           ),
+          if (report.resolutionVotes > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${report.resolutionVotes} de '
+              '${PollutionReport.resolutionVoteLimit} pessoas disseram que '
+              'já foi resolvido.',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,

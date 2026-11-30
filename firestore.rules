@@ -13,8 +13,8 @@ service cloud.firestore {
       allow create: if request.auth != null
         && isValidNewReport(request.resource.data);
       allow update: if request.auth != null
-        && (isConfirmation() || isResolution() || isPhotoAttachment(denunciaId)
-            || isPhotoFlag(denunciaId));
+        && (isConfirmation() || isResolutionVote(denunciaId)
+            || isPhotoAttachment(denunciaId) || isPhotoFlag(denunciaId));
       allow delete: if false;
 
       // Moderação da foto (docs/moderacao.md). Cada sessão anônima denuncia
@@ -24,10 +24,22 @@ service cloud.firestore {
       match /sinalizacoes_foto/{sinalizacaoId} {
         allow read: if false;
         allow create: if request.auth != null
-          && sinalizacaoId == flagIdFor(denunciaId)
+          && sinalizacaoId == sessionHashFor(denunciaId)
           && request.resource.data.keys().size() == 0
           && getAfter(reportPath(denunciaId)).data.get('denunciasFoto', 0)
              == get(reportPath(denunciaId)).data.get('denunciasFoto', 0) + 1;
+        allow update, delete: if false;
+      }
+
+      // "Foi resolvido": cada sessão anônima vota uma vez (mesmo hash da
+      // sinalização de foto). O foco só é resolvido com 3 votos.
+      match /votos_resolucao/{votoId} {
+        allow read: if false;
+        allow create: if request.auth != null
+          && votoId == sessionHashFor(denunciaId)
+          && request.resource.data.keys().size() == 0
+          && getAfter(reportPath(denunciaId)).data.get('votosResolucao', 0)
+             == get(reportPath(denunciaId)).data.get('votosResolucao', 0) + 1;
         allow update, delete: if false;
       }
     }
@@ -74,7 +86,12 @@ service cloud.firestore {
             && report.get('denunciasFoto', 0) < photoFlagLimit());
     }
 
-    function flagIdFor(denunciaId) {
+    // Quantos votos "Foi resolvido" tiram o foco do mapa.
+    function resolutionVoteLimit() {
+      return 3;
+    }
+
+    function sessionHashFor(denunciaId) {
       return hashing.sha256(request.auth.uid + '/' + denunciaId)
         .toHexString().lower();
     }
@@ -84,7 +101,7 @@ service cloud.firestore {
     // mesmo lote).
     function isPhotoFlag(denunciaId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
-      let flagPath = /databases/$(database)/documents/denuncias_focos/$(denunciaId)/sinalizacoes_foto/$(flagIdFor(denunciaId));
+      let flagPath = /databases/$(database)/documents/denuncias_focos/$(denunciaId)/sinalizacoes_foto/$(sessionHashFor(denunciaId));
       return changed.hasOnly(['denunciasFoto'])
         && request.resource.data.denunciasFoto
            == resource.data.get('denunciasFoto', 0) + 1
@@ -129,13 +146,20 @@ service cloud.firestore {
         && request.resource.data.confirmacoes == resource.data.confirmacoes + 1;
     }
 
-    // "Foi resolvido": ativa -> resolvida, com o horário do servidor.
-    function isResolution() {
+    // "Foi resolvido": +1 em votosResolucao, só enquanto o foco está ativo
+    // e se esta sessão ainda não votou (registro criado no mesmo lote).
+    // O app considera o foco resolvido com resolutionVoteLimit() votos; o
+    // status não muda mais pelo app.
+    function isResolutionVote(denunciaId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
-      return changed.hasOnly(['status', 'resolvidaEm'])
+      let votePath = /databases/$(database)/documents/denuncias_focos/$(denunciaId)/votos_resolucao/$(sessionHashFor(denunciaId));
+      return changed.hasOnly(['votosResolucao'])
+        && request.resource.data.votosResolucao
+           == resource.data.get('votosResolucao', 0) + 1
         && resource.data.status == 'ativa'
-        && request.resource.data.status == 'resolvida'
-        && request.resource.data.resolvidaEm == request.time;
+        && resource.data.get('votosResolucao', 0) < resolutionVoteLimit()
+        && !exists(votePath)
+        && existsAfter(votePath);
     }
 
     // Sincronização tardia da foto (RNF02/RNF04): só define fotoUrl uma vez,

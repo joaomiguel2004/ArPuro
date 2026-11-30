@@ -28,7 +28,16 @@ class PollutionReport {
 
   /// Quantas pessoas relataram o foco (quem criou + "Eu também vi isso").
   final int confirmations;
+
+  /// `resolvida` só em denúncias antigas, de antes da votação. Hoje o foco é
+  /// resolvido quando [resolutionVotes] chega a [resolutionVoteLimit].
   final ReportStatus status;
+
+  /// Quantas pessoas tocaram em "Foi resolvido".
+  final int resolutionVotes;
+
+  /// Mesmo limite das regras do Firestore (`resolutionVoteLimit`).
+  static const resolutionVoteLimit = 3;
 
   /// Quantas pessoas denunciaram a foto como imprópria.
   final int photoFlags;
@@ -51,12 +60,15 @@ class PollutionReport {
     this.exifRemoved = false,
     this.confirmations = 1,
     this.status = ReportStatus.ativa,
+    this.resolutionVotes = 0,
     this.photoFlags = 0,
     this.photoModeration = PhotoModeration.pendente,
     this.isPendingSync = false,
   });
 
-  bool get isResolved => status == ReportStatus.resolvida;
+  bool get isResolved =>
+      status == ReportStatus.resolvida ||
+      resolutionVotes >= resolutionVoteLimit;
 
   /// A foto está oculta pela comunidade ou pelo time (as regras do Firestore
   /// também recusam a leitura nesses casos).

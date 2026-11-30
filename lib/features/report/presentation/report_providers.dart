@@ -178,6 +178,7 @@ MapReport toMapReport(
     distanceText: formatDistance(meters),
     timeLabel: formatElapsed(now.difference(report.createdAt)),
     reportCount: report.confirmations,
+    resolutionVotes: report.resolutionVotes,
     latitude: report.latitude,
     longitude: report.longitude,
     hasPlume: report.category == ReportCategory.queimada,
@@ -263,4 +264,37 @@ class FlaggedPhotosNotifier extends AsyncNotifier<Set<String>> {
 final flaggedPhotosProvider =
     AsyncNotifierProvider<FlaggedPhotosNotifier, Set<String>>(
       FlaggedPhotosNotifier.new,
+    );
+
+/// Focos em que este aparelho já tocou em "Foi resolvido" (só no aparelho,
+/// para desativar o botão; as regras do Firestore também recusam o voto
+/// repetido).
+class ResolutionVotesNotifier extends AsyncNotifier<Set<String>> {
+  static const _key = 'resolution_voted_report_ids';
+
+  @override
+  Future<Set<String>> build() async {
+    final preferences = await SharedPreferences.getInstance();
+    return (preferences.getStringList(_key) ?? const []).toSet();
+  }
+
+  /// Registra o voto. Retorna `false` sem sessão anônima (sem internet
+  /// desde a abertura do app).
+  Future<bool> vote(String reportId) async {
+    final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
+    if (uid == null) return false;
+    await ref
+        .read(reportRepositoryProvider)
+        .voteResolved(reportId, sessionUid: uid);
+    final updated = {...state.asData?.value ?? await future, reportId};
+    state = AsyncData(updated);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(_key, updated.toList());
+    return true;
+  }
+}
+
+final resolutionVotesProvider =
+    AsyncNotifierProvider<ResolutionVotesNotifier, Set<String>>(
+      ResolutionVotesNotifier.new,
     );

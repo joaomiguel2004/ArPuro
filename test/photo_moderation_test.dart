@@ -111,14 +111,14 @@ void main() {
   });
 
   test('ID do registro é o SHA-256 de "uid/denúncia", sem expor o UID', () {
-    final id = FirestoreReportRepository.photoFlagId('uid-123', 'abc');
+    final id = FirestoreReportRepository.sessionHashId('uid-123', 'abc');
     // echo -n 'uid-123/abc' | sha256sum
     expect(
       id,
       '3fc6ae840a986964bf94cba0cc5a353610c0b049e1563605e39a4edaf850a765',
     );
     expect(id, isNot(contains('uid-123')));
-    expect(id, FirestoreReportRepository.photoFlagId('uid-123', 'abc'));
-    expect(id, isNot(FirestoreReportRepository.photoFlagId('uid-124', 'abc')));
+    expect(id, FirestoreReportRepository.sessionHashId('uid-123', 'abc'));
+    expect(id, isNot(FirestoreReportRepository.sessionHashId('uid-124', 'abc')));
   });
 }
