@@ -6,6 +6,11 @@ abstract interface class ReportRepository {
   /// Denúncias mais recentes, atualizadas em tempo real.
   Stream<List<PollutionReport>> watchReports();
 
+  /// Acompanha só as denúncias com os [ids] informados (as enviadas por este
+  /// aparelho). A consulta usa apenas os IDs dos documentos, sem dado do
+  /// usuário (RNF02).
+  Stream<List<PollutionReport>> watchReportsByIds(Set<String> ids);
+
   /// Cria a denúncia e devolve o id. Sem internet, ela fica salva no
   /// aparelho e é enviada automaticamente quando a conexão voltar.
   Future<String> create(NewReportInput input);
@@ -21,6 +26,11 @@ abstract interface class ReportRepository {
 
   /// Sinaliza o foco como resolvido.
   Future<void> markResolved(String reportId);
+
+  /// "Denunciar foto": soma 1 em `denunciasFoto`. [sessionUid] é o UID
+  /// anônimo, usado só para gerar o hash que impede denúncia repetida; ele
+  /// não é gravado.
+  Future<void> flagPhoto(String reportId, {required String sessionUid});
 }
 
 /// Persistência local dos IDs de denúncias já confirmadas neste aparelho.

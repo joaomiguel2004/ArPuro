@@ -6,19 +6,13 @@ class PreparedReportMedia {
   final Uint8List bytes;
   final bool exifRemoved;
 
-  const PreparedReportMedia({
-    required this.bytes,
-    required this.exifRemoved,
-  });
+  const PreparedReportMedia({required this.bytes, required this.exifRemoved});
 }
 
-/// Metadados de uma foto aguardando envio ao Firebase Storage via Wi-Fi.
+/// Metadados de uma foto aguardando envio ao Firestore via Wi-Fi.
 class PendingPhotoUpload {
   final String reportId;
   final DateTime queuedAt;
 
-  const PendingPhotoUpload({
-    required this.reportId,
-    required this.queuedAt,
-  });
+  const PendingPhotoUpload({required this.reportId, required this.queuedAt});
 }

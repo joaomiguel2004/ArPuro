@@ -82,12 +82,20 @@ class MapReport {
   final String distanceText;
   final String timeLabel;
   final int reportCount;
-  final double normalizedX;
-  final double normalizedY;
+
+  /// Coordenadas reais do foco (GPS da foto), usadas pelo `flutter_map`.
+  final double latitude;
+  final double longitude;
   final bool isAnonymous;
   final bool hasPlume;
   final String? photoUrl;
   final bool exifRemoved;
+
+  /// Foto escondida pela moderação (3 denúncias ou removida pelo time).
+  final bool isPhotoHidden;
+
+  /// A foto ainda aceita "Denunciar foto" (não revisada pelo time).
+  final bool canFlagPhoto;
 
   /// Salva só no aparelho, aguardando conexão para ir ao Firestore.
   final bool isPendingSync;
@@ -100,12 +108,49 @@ class MapReport {
     required this.distanceText,
     required this.timeLabel,
     this.reportCount = 1,
-    required this.normalizedX,
-    required this.normalizedY,
+    required this.latitude,
+    required this.longitude,
     this.isAnonymous = true,
     this.hasPlume = false,
     this.photoUrl,
     this.exifRemoved = false,
+    this.isPhotoHidden = false,
+    this.canFlagPhoto = false,
     this.isPendingSync = false,
   });
+
+  /// Igualdade por valor: o mapa só recria os marcadores quando algum foco
+  /// muda de fato, não a cada atualização da tela.
+  @override
+  bool operator ==(Object other) =>
+      other is MapReport &&
+      other.id == id &&
+      other.category == category &&
+      other.title == title &&
+      other.neighborhood == neighborhood &&
+      other.distanceText == distanceText &&
+      other.timeLabel == timeLabel &&
+      other.reportCount == reportCount &&
+      other.latitude == latitude &&
+      other.longitude == longitude &&
+      other.isAnonymous == isAnonymous &&
+      other.hasPlume == hasPlume &&
+      other.photoUrl == photoUrl &&
+      other.exifRemoved == exifRemoved &&
+      other.isPhotoHidden == isPhotoHidden &&
+      other.canFlagPhoto == canFlagPhoto &&
+      other.isPendingSync == isPendingSync;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    category,
+    reportCount,
+    latitude,
+    longitude,
+    timeLabel,
+    distanceText,
+    photoUrl,
+    isPendingSync,
+  );
 }

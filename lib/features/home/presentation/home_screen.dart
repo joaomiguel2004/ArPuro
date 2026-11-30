@@ -13,6 +13,7 @@ import '../../index_info/presentation/index_info_screen.dart';
 import '../../map/presentation/map_screen.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
+import '../../profile/presentation/report_activity_tracker.dart';
 import '../../profile/presentation/settings_providers.dart';
 import '../../report/presentation/new_report_screen.dart';
 import '../../report/presentation/report_providers.dart';
@@ -41,6 +42,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Timer? _refreshTimer;
   int? _dismissedAlertIndex;
 
+  /// O mapa só é montado na primeira visita à aba (RNF03): abrir o app não
+  /// paga o custo dos tiles. Depois fica montado para reabrir na hora.
+  bool _mapVisited = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,7 +66,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return;
     }
     if (index == _currentNavIndex) return;
-    setState(() => _currentNavIndex = index);
+    setState(() {
+      _currentNavIndex = index;
+      if (index == 1) _mapVisited = true;
+    });
   }
 
   Future<void> _openCamera() async {
@@ -176,6 +184,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     ref.watch(riskAlertMonitorProvider);
     ref.watch(reportMediaSyncControllerProvider);
+    // Avisos e XP das confirmações recebidas pelas suas denúncias.
+    ref.watch(reportActivityTrackerProvider);
+    // Começa a ouvir as denúncias já na abertura, para o mapa abrir com os
+    // marcadores prontos. `listen` não reconstrói a Home a cada mudança.
+    ref.listen(reportsProvider, (_, _) {});
     final airQualityState = ref.watch(homeAirQualityProvider);
     final reading = airQualityState.asData?.value;
     final notificationsEnabled =
@@ -305,7 +318,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ],
                 ),
-                MapScreen(reports: ref.watch(mapReportsProvider)),
+                // Fora da aba, o mapa congela animações e tickers.
+                TickerMode(
+                  enabled: _currentNavIndex == 1,
+                  child: _mapVisited
+                      ? const MapScreen()
+                      : const SizedBox.shrink(),
+                ),
                 NewReportScreen(
                   photo: _capturedPhoto,
                   onRetake: _openCamera,

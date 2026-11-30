@@ -30,10 +30,10 @@ Os demais públicos do estudo de caso (professores, gestores públicos e pesquis
 | :--- | :--- | :--- |
 | **Acesso anônimo** | Autenticação anônima e automática pelo Firebase Auth ao abrir o app, sem tela de login, cadastro ou dado pessoal (ver seção 5.1) | Avaliação a) ii, RF06 |
 | **Semáforo do ar** | Índice AQI via API pública (HTTP + JSON); tradução do MP10 em linguagem simples; classificação de risco (baixo, moderado, alto, crítico); cache com aviso "Desatualizado" se a API cair ou passar de 10 s; atualização automática | RF01, RF02 |
-| **Notificação de focos** | Câmera e galeria; GPS e horário automáticos; categoria; envio anônimo; compressão da imagem e remoção do EXIF; upload para o Firebase Storage com estado de carregamento; fila offline-first | RF03, RF04, RF05, RF06, RNF02, RNF04 |
-| **Mapa colaborativo** | Focos no Google Maps com marcadores coloridos por categoria; agrupamento de marcadores; filtro por categoria; busca por bairro; confirmação "Eu também vi isso" e sinalização de resolvido | RF07, RF08, RF09, RF11, RF13 |
+| **Notificação de focos** | Câmera e galeria; GPS e horário automáticos; categoria; envio anônimo; compressão da imagem e remoção do EXIF; foto guardada no Cloud Firestore (coleção `fotos_denuncias`) e enviada em segundo plano só com Wi-Fi; fila offline-first; moderação das fotos (seção 5.3) | RF03, RF04, RF05, RF06, RNF02, RNF04 |
+| **Mapa colaborativo** | Focos em mapa real do OpenStreetMap (`flutter_map`) nas coordenadas do GPS, com marcadores coloridos por categoria e agrupamento de focos próximos; posição do usuário com margem de erro; filtro por categoria; busca por bairro ou cidade (Nominatim); vento atual (Open-Meteo); confirmação "Eu também vi isso" e sinalização de resolvido | RF07, RF08, RF09, RF11, RF13, RNF03 |
 | **Saúde e proteção** | Guia de saúde por nível de risco; check-in de sintomas respiratórios; previsão sazonal | RF10 |
-| **Perfil local e gamificação** | Perfil guardado só no aparelho, com nome padrão "Usuário" que pode ser trocado por um apelido; XP e nível ganhos a cada denúncia; contadores de denúncias e validações; perfil de saúde e notificações (ver seção 5.1) | Aditivo Unidade II |
+| **Perfil local e gamificação** | Perfil guardado só no aparelho, com nome padrão "Usuário" que pode ser trocado por um apelido; XP e nível ganhos por denúncia, por validação feita e por confirmação recebida; contadores de denúncias, validações feitas e validações recebidas; avisos no sino do Perfil (denúncia confirmada, denúncia resolvida e subida de nível); perfil de saúde e notificações de risco (ver seção 5.1) | Aditivo Unidade II |
 | **Dados ambientais** | Favoritos de locais monitorados; histórico diário e gráficos; exportação em PDF | Aditivo Unidade II |
 | **Alertas** | Alertas personalizados de piora da qualidade do ar | RF12 |
 
@@ -73,11 +73,33 @@ Assim, a "tela de login" pedida no item e) i é substituída pela splash com ent
 Para engajar o usuário sem identificá-lo, o app tem um perfil com XP que existe **somente no aparelho**:
 
 - Todo usuário começa como **"Usuário"**. Se quiser, pode trocar por um nome ou apelido na tela de Perfil.
-- Cada denúncia enviada soma XP e faz o usuário subir de nível. O modal "Alerta Registrado!" mostra o XP ganho.
+- Cada denúncia enviada soma 50 XP, cada "Eu também vi isso" em denúncia de outra pessoa soma 10 XP e cada pessoa que confirma uma denúncia sua soma 5 XP. O modal "Alerta Registrado!" mostra o XP ganho.
+- Para contar as confirmações recebidas, o aparelho guarda **só localmente** os IDs das denúncias que enviou e consulta o Firestore por esses IDs. O banco continua sem saber quem criou cada denúncia.
+- Mudanças nas suas denúncias (confirmações e resolução) e subidas de nível geram avisos no sino do Perfil, também guardados só no aparelho.
 - Nome, XP, nível, contadores e preferências ficam guardados localmente (`shared_preferences`) e **nunca são enviados ao Firebase**. As denúncias continuam anônimas mesmo para quem colocou o próprio nome.
 - Não há backup: se o usuário trocar de celular, formatar ou apagar os dados do app, o perfil e o progresso são perdidos.
 
-### 5.2 Itens fora do escopo
+### 5.2 Decisão de projeto: custo zero
+
+O projeto não terá nenhum gasto (restrição da seção 6). O plano pago do Firebase (Blaze) exige cartão de crédito mesmo dentro da cota gratuita, por isso o ArPuro usa só o plano gratuito (Spark) e serviços abertos. Isso mudou três itens planejados no início:
+
+| Planejado | Adotado | Motivo |
+| :--- | :--- | :--- |
+| Google Maps (`google_maps_flutter`) | OpenStreetMap com `flutter_map` e agrupamento com `flutter_map_marker_cluster` | Sem chave de API nem conta de faturamento no Google Cloud. Funciona igual no Android, no iOS e na web. Exige o crédito "© OpenStreetMap" na tela. |
+| Fotos no Firebase Storage | Fotos no Cloud Firestore, coleção `fotos_denuncias/{id da denúncia}`, até 700 KB | O Storage só funciona no plano Blaze. A foto fica fora do documento da denúncia para o mapa não baixar fotos ao listar os focos. |
+| Backend `airQuality` em Cloud Functions | Consultas diretas à Open-Meteo (qualidade do ar e vento) | Cloud Functions também exigem o plano Blaze. |
+
+A busca de bairros usa o Nominatim (geocodificador gratuito do OpenStreetMap), que permite no máximo uma busca por segundo; por isso o app só busca quando o usuário confirma a pesquisa.
+
+### 5.3 Moderação das fotos
+
+Sem detecção automática no servidor, a moderação combina três camadas gratuitas (detalhes e passo a passo da equipe em `docs/moderacao.md`):
+
+1. **Denúncia pela comunidade:** botão "Denunciar foto imprópria". Com 3 denúncias, as regras do Firestore passam a recusar a leitura da foto, que some para todos.
+2. **Foto embaçada:** a foto abre desfocada e só aparece quando o usuário toca.
+3. **Revisão da equipe:** no Console do Firebase, a equipe marca a foto como `aprovada` ou `removida` no campo `fotoModeracao`.
+
+### 5.4 Itens fora do escopo
 
 | Item | Motivo |
 | :--- | :--- |
@@ -88,7 +110,8 @@ Para engajar o usuário sem identificá-lo, o app tem um perfil com XP que exist
 | Versão iOS publicada | O grupo não tem Mac para compilar e assinar. O código é multiplataforma, mas os testes serão feitos só no Android. |
 | Publicação nas lojas (Play Store / App Store) | Não é exigida pela disciplina. |
 | Monitoramento da qualidade da água | Faz parte da missão, mas as APIs públicas não oferecem dados por bairro. Fica para uma versão futura. |
-| Moderação manual de denúncias | Será substituída pela validação comunitária (confirmar ou sinalizar como resolvido). |
+| Moderação manual de todas as denúncias antes da publicação | Substituída pela validação comunitária (confirmar ou sinalizar como resolvido). Apenas as fotos passam por moderação (seção 5.3). |
+| Detecção automática de imagens impróprias no servidor | Exige Cloud Functions, disponíveis só no plano pago do Firebase (seção 5.2). |
 | Exclusão de denúncias pelo usuário | Decisão do CRUD da Unidade I: preservar o histórico e impedir que infratores apaguem registros. |
 | Sensores próprios de medição | O app usa dados públicos e notificações dos cidadãos. |
 
@@ -96,8 +119,9 @@ Para engajar o usuário sem identificá-lo, o app tem um perfil com XP que exist
 
 - **Prazo:** entregas semanais até terça-feira 23h59; entrega final até 01/12/2026.
 - **Equipe:** 5 integrantes, em paralelo com outras disciplinas.
-- **Custo zero:** apenas planos gratuitos (Firebase Spark, cota gratuita do Google Maps, API pública de qualidade do ar).
-- **Dados móveis:** fotos comprimidas antes do upload e sincronização do mapa offline apenas com Wi-Fi.
+- **Custo zero:** apenas planos e serviços gratuitos (Firebase Spark, OpenStreetMap, Nominatim e Open-Meteo). Ver seção 5.2.
+- **Dados móveis:** fotos comprimidas antes do envio e enviadas apenas com Wi-Fi.
+- **Desempenho:** marcadores do mapa em até 3 segundos (RNF03), inclusive em aparelhos de entrada.
 - **Uso de IA:** permitido, desde que registrado em `docs/uso-de-ia.md` e compreendido por todo o grupo.
 
 ## 7. Critérios de aceite
@@ -109,4 +133,5 @@ Para engajar o usuário sem identificá-lo, o app tem um perfil com XP que exist
 - O app abre e funciona sem pedir login ou dado pessoal; o perfil começa como "Usuário".
 - Nome, XP e nível ficam só no aparelho e não aparecem em nenhum documento do Firestore.
 - Nenhum documento de denúncia no Firestore guarda o UID ou outro dado que identifique o usuário.
+- Uma foto com 3 denúncias da comunidade deixa de ser exibida para todos até a revisão da equipe.
 - Pelo menos três testes automatizados passam no `flutter test`.

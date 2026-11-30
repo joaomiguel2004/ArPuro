@@ -25,6 +25,15 @@ class _WebLocalPhotoStore implements LocalPhotoStore {
   }
 
   @override
+  Future<List<String>> listIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    return [
+      for (final key in preferences.getKeys())
+        if (key.startsWith(_prefix)) key.substring(_prefix.length),
+    ];
+  }
+
+  @override
   Future<void> delete(String reportId) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('$_prefix$reportId');

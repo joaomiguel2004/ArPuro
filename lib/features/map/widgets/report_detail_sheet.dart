@@ -1,7 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../report/domain/pollution_report.dart';
 import '../../report/domain/report_models.dart';
+import '../../profile/domain/user_profile.dart';
+import '../../profile/presentation/profile_providers.dart';
 import '../../report/presentation/report_providers.dart';
 
 class ReportDetailSheet extends ConsumerWidget {
@@ -23,8 +28,14 @@ class ReportDetailSheet extends ConsumerWidget {
     Navigator.of(context).pop();
     await ref.read(reportRepositoryProvider).confirm(report.id);
     await ref.read(confirmedReportsProvider.notifier).add(report.id);
+    await ref.read(userProfileProvider.notifier).registerValidation();
     messenger?.showSnackBar(
-      const SnackBar(content: Text('Obrigado! Sua confirmação foi registrada.')),
+      const SnackBar(
+        content: Text(
+          'Obrigado! Sua confirmação foi registrada '
+          '(+${UserProfile.xpPerValidation} XP).',
+        ),
+      ),
     );
   }
 
@@ -178,26 +189,16 @@ class ReportDetailSheet extends ConsumerWidget {
               ],
             ),
           ),
-          if (report.photoUrl != null) ...[
+          if (report.photoUrl != null && report.isPhotoHidden) ...[
+            const SizedBox(height: 12),
+            const _HiddenPhotoNotice(),
+          ] else if (report.photoUrl != null) ...[
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: Image.network(
-                report.photoUrl!,
-                height: 140,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  height: 80,
-                  color: AppColors.subtleBg,
-                  alignment: Alignment.center,
-                  child: const Text(
-                    'Não foi possível carregar a foto.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                ),
-              ),
+              child: _ReportPhoto(photoRef: report.photoUrl!),
             ),
+            if (report.canFlagPhoto) _FlagPhotoButton(reportId: report.id),
             if (report.exifRemoved) ...[
               const SizedBox(height: 6),
               const Row(
@@ -377,6 +378,218 @@ class _MetaItem extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Foto da denúncia: baixada do Firestore só quando o detalhe é aberto e
+/// decodificada no tamanho exibido, para poupar memória em aparelhos antigos.
+///
+/// Abre embaçada (moderação): a pessoa só vê o conteúdo se tocar.
+class _ReportPhoto extends ConsumerStatefulWidget {
+  final String photoRef;
+
+  const _ReportPhoto({required this.photoRef});
+
+  @override
+  ConsumerState<_ReportPhoto> createState() => _ReportPhotoState();
+}
+
+class _ReportPhotoState extends ConsumerState<_ReportPhoto> {
+  static const _height = 140.0;
+
+  bool _revealed = false;
+
+  Widget _message(String text) => Container(
+    height: 80,
+    width: double.infinity,
+    color: AppColors.subtleBg,
+    alignment: Alignment.center,
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+    ),
+  );
+
+  Widget _image(ImageProvider provider) {
+    final image = Image(
+      image: provider,
+      height: _height,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => _message('Não foi possível carregar a foto.'),
+    );
+    if (_revealed) return image;
+    return GestureDetector(
+      onTap: () => setState(() => _revealed = true),
+      child: Semantics(
+        button: true,
+        label: 'Foto embaçada. Toque para ver.',
+        excludeSemantics: true,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: image,
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.visibility_outlined, size: 15, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text(
+                    'Toque para ver a foto',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cacheHeight = (_height * MediaQuery.devicePixelRatioOf(context))
+        .round();
+    final photoRef = widget.photoRef;
+    // Denúncias antigas, do tempo do Firebase Storage, guardam uma URL.
+    if (photoRef.startsWith('http')) {
+      return _image(
+        ResizeImage(NetworkImage(photoRef), height: cacheHeight),
+      );
+    }
+    return ref
+        .watch(reportPhotoProvider(photoRef))
+        .when(
+          loading: () => Container(
+            height: _height,
+            color: AppColors.subtleBg,
+            alignment: Alignment.center,
+            child: const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+          ),
+          error: (_, _) => _message('Não foi possível carregar a foto.'),
+          data: (bytes) => bytes == null
+              ? _message('Foto indisponível.')
+              : _image(ResizeImage(MemoryImage(bytes), height: cacheHeight)),
+        );
+  }
+}
+
+/// Aviso no lugar da foto ocultada pela moderação.
+class _HiddenPhotoNotice extends StatelessWidget {
+  const _HiddenPhotoNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.subtleBg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.hide_image_outlined, size: 20, color: AppColors.textMuted),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Foto ocultada após denúncias da comunidade. '
+              'Ela passa por revisão da equipe ArPuro.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Denunciar foto imprópria" (moderação pela comunidade).
+class _FlagPhotoButton extends ConsumerWidget {
+  final String reportId;
+
+  const _FlagPhotoButton({required this.reportId});
+
+  Future<void> _flag(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Denunciar foto?'),
+        content: const Text(
+          'Use se a foto for imprópria (nudez, violência, rostos ou placas '
+          'expostos, ou sem relação com poluição). Com '
+          '${PollutionReport.photoFlagLimit} denúncias ela é ocultada para '
+          'todos até a revisão da equipe.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Denunciar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final sent = await ref.read(flaggedPhotosProvider.notifier).flag(reportId);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          sent
+              ? 'Obrigado! A foto foi denunciada para revisão.'
+              : 'Sem conexão com o servidor. Tente de novo mais tarde.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final alreadyFlagged =
+        ref.watch(flaggedPhotosProvider).asData?.value.contains(reportId) ??
+        false;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: alreadyFlagged ? null : () => _flag(context, ref),
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFFDC2626),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        ),
+        icon: const Icon(Icons.flag_outlined, size: 16),
+        label: Text(
+          alreadyFlagged ? 'Você denunciou esta foto' : 'Denunciar foto imprópria',
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:firebase_storage/firebase_storage.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,25 +13,53 @@ import 'local_photo_store.dart';
 typedef PhotoCompressor = Future<Uint8List> Function(Uint8List rawBytes);
 
 /// Comprime imagens, remove metadados EXIF/IPTC/comentários (RNF02) e mantém
-/// a fila offline sincronizada somente em Wi-Fi com Firebase Storage (RNF04).
+/// a fila offline sincronizada somente em Wi-Fi (RNF04).
+///
+/// As fotos ficam no próprio Firestore, na coleção [photoCollection], um
+/// documento por denúncia (mesmo ID). O Firebase Storage exige o plano pago
+/// (Blaze); o Firestore é gratuito dentro da cota. A foto fica fora do
+/// documento da denúncia para o mapa não baixar fotos ao listar os focos.
 class FirebaseReportMediaRepository implements ReportMediaRepository {
   static const _queueKey = 'pending_photo_uploads_v1';
-  static const _storageFolder = 'denuncias_focos';
+  static const photoCollection = 'fotos_denuncias';
 
-  final FirebaseStorage? storage;
+  /// Teto da foto: o documento do Firestore aceita até 1 MiB no total.
+  static const maxPhotoBytes = 700 * 1024;
+
+  /// Tentativas de compressão, da melhor para a mais leve, até caber em
+  /// [maxPhotoBytes].
+  static const _compressionSteps = [
+    (side: 1280, quality: 75),
+    (side: 960, quality: 65),
+    (side: 720, quality: 55),
+  ];
+
+  final FirebaseFirestore? firestore;
   final LocalPhotoStore _store;
+
+  /// Serializa as alterações da fila. Sem isso, um envio em andamento
+  /// regravava a fila lida no início e apagava fotos enfileiradas nesse
+  /// meio-tempo (a foto ficava no aparelho, mas nunca era enviada).
+  Future<void> _queueLock = Future.value();
   final PhotoCompressor? compress;
   final DateTime Function() _now;
 
   FirebaseReportMediaRepository({
-    this.storage,
+    this.firestore,
     LocalPhotoStore? store,
     this.compress,
     DateTime Function()? now,
   }) : _store = store ?? createLocalPhotoStore(),
        _now = now ?? DateTime.now;
 
-  FirebaseStorage get _firebaseStorage => storage ?? FirebaseStorage.instance;
+  CollectionReference<Map<String, dynamic>> get _photos =>
+      (firestore ?? FirebaseFirestore.instance).collection(photoCollection);
+
+  /// Referência gravada em `midiaGeo.fotoUrl`: o caminho do documento da foto.
+  static String photoRefFor(String reportId) => '$photoCollection/$reportId';
+
+  static bool isFirestorePhotoRef(String value) =>
+      value.startsWith('$photoCollection/');
 
   @override
   Future<Uint8List?> readCapturedBytes(
@@ -65,16 +93,29 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
       return customCompressor(rawBytes);
     }
 
+    var best = rawBytes;
+    for (final step in _compressionSteps) {
+      final result = await _compressOnce(rawBytes, step.side, step.quality);
+      if (result.isNotEmpty && result.length < best.length) best = result;
+      if (best.length <= maxPhotoBytes) break;
+    }
+    return best;
+  }
+
+  Future<Uint8List> _compressOnce(
+    Uint8List rawBytes,
+    int side,
+    int quality,
+  ) async {
     try {
-      final result = await FlutterImageCompress.compressWithList(
+      return await FlutterImageCompress.compressWithList(
         rawBytes,
-        minWidth: 1280,
-        minHeight: 1280,
-        quality: 75,
+        minWidth: side,
+        minHeight: side,
+        quality: quality,
         format: CompressFormat.jpeg,
         keepExif: false,
       );
-      return result.isEmpty ? rawBytes : result;
     } on MissingPluginException {
       return rawBytes;
     } on UnimplementedError {
@@ -92,12 +133,32 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     required Uint8List bytes,
   }) async {
     final sanitized = stripImageMetadata(bytes);
-    final ref = _firebaseStorage.ref('$_storageFolder/$reportId.jpg');
-    await ref.putData(
-      sanitized,
-      SettableMetadata(contentType: 'image/jpeg'),
-    );
-    return ref.getDownloadURL();
+    if (sanitized.length > maxPhotoBytes) {
+      throw StateError(
+        'Foto com ${sanitized.length} bytes excede o limite de $maxPhotoBytes.',
+      );
+    }
+    final doc = _photos.doc(reportId);
+    // Uma tentativa anterior pode já ter gravado a foto (as regras não
+    // permitem sobrescrever), então confere antes de gravar de novo.
+    final existing = await doc.get(const GetOptions(source: Source.server));
+    if (!existing.exists) {
+      await doc.set({
+        'dados': Blob(sanitized),
+        'tipo': 'image/jpeg',
+        'tamanho': sanitized.length,
+      });
+    }
+    return photoRefFor(reportId);
+  }
+
+  @override
+  Future<Uint8List?> loadPhoto(String photoRef) async {
+    if (!isFirestorePhotoRef(photoRef)) return null;
+    final reportId = photoRef.substring(photoCollection.length + 1);
+    final snapshot = await _photos.doc(reportId).get();
+    final data = snapshot.data()?['dados'];
+    return data is Blob ? data.bytes : null;
   }
 
   @override
@@ -107,15 +168,57 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
   }) async {
     final sanitized = stripImageMetadata(bytes);
     await _store.write(reportId, sanitized);
-
-    final current = await loadPendingUploads();
-    final filtered = current.where((item) => item.reportId != reportId).toList()
-      ..add(PendingPhotoUpload(reportId: reportId, queuedAt: _now()));
-    await _saveQueue(filtered);
+    await _updateQueue(
+      (current) => [
+        for (final item in current)
+          if (item.reportId != reportId) item,
+        PendingPhotoUpload(reportId: reportId, queuedAt: _now()),
+      ],
+    );
   }
 
+  /// Aplica [change] à fila atual, uma alteração por vez.
+  Future<void> _updateQueue(
+    List<PendingPhotoUpload> Function(List<PendingPhotoUpload> current)
+    change,
+  ) {
+    final next = _queueLock.then((_) async {
+      await _saveQueue(change(await _readQueue()));
+    });
+    _queueLock = next.catchError((_) {});
+    return next;
+  }
+
+  /// Fila salva mais as fotos guardadas no aparelho que ficaram fora dela
+  /// (recupera fotos perdidas pela versão anterior da sincronização).
   @override
   Future<List<PendingPhotoUpload>> loadPendingUploads() async {
+    final queue = await _readQueue();
+    final queuedIds = {for (final item in queue) item.reportId};
+    List<String> storedIds;
+    try {
+      storedIds = await _store.listIds();
+    } catch (_) {
+      storedIds = const [];
+    }
+    final orphans = [
+      for (final id in storedIds)
+        if (!queuedIds.contains(id))
+          PendingPhotoUpload(reportId: id, queuedAt: _now()),
+    ];
+    if (orphans.isEmpty) return queue;
+    await _updateQueue(
+      (current) => [
+        ...current,
+        for (final orphan in orphans)
+          if (!current.any((item) => item.reportId == orphan.reportId))
+            orphan,
+      ],
+    );
+    return [...queue, ...orphans];
+  }
+
+  Future<List<PendingPhotoUpload>> _readQueue() async {
     final preferences = await SharedPreferences.getInstance();
     final raw = preferences.getString(_queueKey);
     if (raw == null || raw.isEmpty) return const [];
@@ -146,36 +249,44 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     final pending = await loadPendingUploads();
     if (pending.isEmpty) return const [];
 
-    final remaining = <PendingPhotoUpload>[];
     final uploadedIds = <String>[];
+    final discardedIds = <String>[];
 
-    for (var i = 0; i < pending.length; i++) {
-      final item = pending[i];
-      if (!canContinue()) {
-        remaining.addAll(pending.sublist(i));
-        break;
-      }
+    for (final item in pending) {
+      if (!canContinue()) break;
 
       final bytes = await _store.read(item.reportId);
       if (bytes == null || bytes.isEmpty) {
         await _store.delete(item.reportId);
+        discardedIds.add(item.reportId);
         continue;
       }
 
       try {
+        // Sem resposta do servidor em 30 s, tenta de novo na próxima vez.
         final photoUrl = await uploadPreparedPhoto(
           reportId: item.reportId,
           bytes: bytes,
-        );
+        ).timeout(const Duration(seconds: 30));
         await onUploaded(item.reportId, photoUrl);
         await _store.delete(item.reportId);
         uploadedIds.add(item.reportId);
       } catch (_) {
-        remaining.add(item);
+        // Fica na fila para a próxima tentativa.
       }
     }
 
-    await _saveQueue(remaining);
+    // Remove só o que foi enviado ou descartado: fotos enfileiradas durante
+    // o envio continuam na fila.
+    final done = {...uploadedIds, ...discardedIds};
+    if (done.isNotEmpty) {
+      await _updateQueue(
+        (current) => [
+          for (final item in current)
+            if (!done.contains(item.reportId)) item,
+        ],
+      );
+    }
     return uploadedIds;
   }
 

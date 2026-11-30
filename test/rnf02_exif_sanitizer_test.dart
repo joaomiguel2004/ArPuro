@@ -17,6 +17,9 @@ class _InMemoryPhotoStore implements LocalPhotoStore {
   Future<void> delete(String reportId) async => files.remove(reportId);
 
   @override
+  Future<List<String>> listIds() async => files.keys.toList();
+
+  @override
   Future<Uint8List?> read(String reportId) async => files[reportId];
 
   @override

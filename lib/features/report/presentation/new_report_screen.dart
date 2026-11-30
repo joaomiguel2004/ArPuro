@@ -86,9 +86,6 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
         }
       }
 
-      final online = ref.read(isOnlineProvider).asData?.value ?? false;
-      final wifi = ref.read(isWifiProvider).asData?.value ?? false;
-
       // A denúncia é sempre anônima no Firestore: o switch não envia nome
       // nem UID (escopo, seção 5.1).
       final reportId = await ref
@@ -103,36 +100,20 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
             ),
           );
 
+      // A foto nunca segura a tela de sucesso: vai para a fila local e o
+      // `reportMediaSyncControllerProvider` a envia em segundo plano assim
+      // que houver Wi-Fi (RNF04). Em dados móveis, espera o Wi-Fi.
       if (preparedPhotoBytes != null) {
-        if (online && wifi) {
-          try {
-            final photoUrl = await ref
-                .read(reportMediaRepositoryProvider)
-                .uploadPreparedPhoto(
-                  reportId: reportId,
-                  bytes: preparedPhotoBytes,
-                )
-                .timeout(const Duration(seconds: 12));
-            await ref
-                .read(reportRepositoryProvider)
-                .attachPhoto(reportId: reportId, photoUrl: photoUrl);
-          } catch (_) {
-            await ref
-                .read(pendingPhotoIdsProvider.notifier)
-                .enqueue(reportId, preparedPhotoBytes);
-          }
-        } else {
-          await ref
-              .read(pendingPhotoIdsProvider.notifier)
-              .enqueue(reportId, preparedPhotoBytes);
-        }
+        await ref
+            .read(pendingPhotoIdsProvider.notifier)
+            .enqueue(reportId, preparedPhotoBytes);
       }
 
       await ref.read(confirmedReportsProvider.notifier).add(reportId);
 
       final gain = await ref
           .read(userProfileProvider.notifier)
-          .registerReport();
+          .registerReport(reportId: reportId);
       if (!mounted) return;
 
       await ReportSuccessDialog.show(context, gain: gain);
