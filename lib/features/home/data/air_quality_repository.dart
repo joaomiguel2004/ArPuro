@@ -62,16 +62,37 @@ class CachedAirQualityRepository implements AirQualityRepository {
   final AirQualityCache? _cache;
   final Duration requestTimeout;
 
+  /// Validade da leitura salva. O Open-Meteo atualiza os dados de hora em
+  /// hora, então dentro desse prazo a Home reaproveita o cache sem rede.
+  final Duration freshFor;
+
+  static const defaultFreshFor = Duration(minutes: 30);
+
   const CachedAirQualityRepository(
     this._dataSource, {
     this._cache,
     this.requestTimeout = OpenMeteoAirQualityDataSource.requestTimeout,
+    this.freshFor = defaultFreshFor,
   });
 
-  /// Consulta o Open-Meteo e guarda o resultado localmente.
-  /// Se a rede falhar, mostra o último resultado salvo como desatualizado.
+  /// Estratégia de cache com validade temporal:
+  /// 1. leitura salva do mesmo local há menos de [freshFor] é usada direto,
+  ///    sem rede (a não ser que [forceRefresh] peça uma consulta nova);
+  /// 2. senão consulta o Open-Meteo e guarda o resultado com data e local;
+  /// 3. se a rede falhar ou passar de 10 s, mostra o último resultado salvo
+  ///    marcado como desatualizado.
   @override
-  Future<HomeAirQuality> getCurrent(HomeLocation location) async {
+  Future<HomeAirQuality> getCurrent(
+    HomeLocation location, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final fresh = await _cache?.loadFresh(
+        location: location,
+        maxAge: freshFor,
+      );
+      if (fresh != null) return fresh;
+    }
     try {
       final reading = await _dataSource.fetch(location).timeout(requestTimeout);
       await _cache?.save(reading, location: location);

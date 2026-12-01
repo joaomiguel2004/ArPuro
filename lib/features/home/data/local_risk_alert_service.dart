@@ -6,17 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/air_quality.dart';
 import '../domain/risk_alert_service.dart';
 
-/// Envia notificações locais via [FlutterLocalNotificationsPlugin] quando o IQAr
-/// atinge risco crítico, evitando repetições em sequência com cooldown local.
+/// Envia notificações locais via [FlutterLocalNotificationsPlugin] quando o
+/// risco respiratório atinge o nível escolhido pelo usuário. Dentro da janela
+/// de espera só avisa de novo se o ar piorar, para não incomodar.
 class LocalRiskAlertService implements RiskAlertService {
   static const _channelId = 'arpuro_risk_alerts';
   static const _channelName = 'Alertas de Qualidade do Ar';
   static const _channelDescription =
-      'Notificações locais quando o risco respiratório atinge nível crítico.';
+      'Avisos quando a qualidade do ar piora até o nível escolhido no Perfil.';
   static const _notificationId = 1001;
-  static const _cooldown = Duration(hours: 1);
+  static const _cooldown = Duration(hours: 6);
   static const _lastAlertAtKey = 'risk_alert_last_sent_at';
-  static const _lastAlertBandKey = 'risk_alert_last_band';
+  static const _lastAlertRiskKey = 'risk_alert_last_risk';
   static const _startupPromptedKey = 'risk_alert_startup_permission_prompted';
 
   final FlutterLocalNotificationsPlugin _plugin;
@@ -127,30 +128,32 @@ class LocalRiskAlertService implements RiskAlertService {
   }
 
   @override
-  Future<void> notifyIfCritical(
+  Future<void> notifyIfRiskAtLeast(
     HomeAirQuality reading, {
-    bool allowHighForSensitiveGroups = false,
+    RespiratoryRisk minRisk = RespiratoryRisk.critical,
   }) async {
-    final shouldTrigger = allowHighForSensitiveGroups
-        ? shouldTriggerRiskAlertForSettings(
-            reading,
-            sensitiveGroupsEnabled: true,
-          )
-        : shouldTriggerCriticalAlert(reading);
-    if (!shouldTrigger) return;
+    if (!shouldTriggerRiskAlert(reading, minRisk: minRisk)) return;
     await initialize();
 
     final preferences = await SharedPreferences.getInstance();
     final now = _now();
     final lastSentRaw = preferences.getString(_lastAlertAtKey);
-    final lastBand = preferences.getString(_lastAlertBandKey);
+    final lastRiskRaw = preferences.getString(_lastAlertRiskKey);
     final lastSent = lastSentRaw == null
         ? null
         : DateTime.tryParse(lastSentRaw);
+    RespiratoryRisk? lastRisk;
+    for (final risk in RespiratoryRisk.values) {
+      if (risk.name == lastRiskRaw) lastRisk = risk;
+    }
 
-    if (lastSent != null &&
-        now.difference(lastSent) < _cooldown &&
-        lastBand == reading.band.name) {
+    if (!shouldSendAgain(
+      current: reading.risk,
+      lastRisk: lastRisk,
+      lastSentAt: lastSent,
+      now: now,
+      cooldown: _cooldown,
+    )) {
       return;
     }
 
@@ -173,14 +176,16 @@ class LocalRiskAlertService implements RiskAlertService {
     try {
       await _plugin.show(
         id: _notificationId,
-        title: 'Alerta Crítico de Qualidade do Ar',
+        title: reading.risk == RespiratoryRisk.critical
+            ? 'Alerta Crítico de Qualidade do Ar'
+            : 'A qualidade do ar piorou: ${reading.risk.title}',
         body:
             'IQAr ${reading.index} (${reading.band.label}) em ${reading.locationLabel}. ${reading.riskGuidance}',
         notificationDetails: details,
-        payload: 'air_quality_critical',
+        payload: 'air_quality_${reading.risk.name}',
       );
       await preferences.setString(_lastAlertAtKey, now.toIso8601String());
-      await preferences.setString(_lastAlertBandKey, reading.band.name);
+      await preferences.setString(_lastAlertRiskKey, reading.risk.name);
     } on MissingPluginException {
       // Sem implementação nativa no ambiente atual.
     } on PlatformException {

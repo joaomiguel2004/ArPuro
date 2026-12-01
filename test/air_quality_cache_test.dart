@@ -33,8 +33,12 @@ void main() {
       expect(online.isStale, isFalse);
       expect(online.updatedAt, fakeReading(index: 42).updatedAt);
 
+      // Atualização manual ignora a validade e cai no cache se a rede falhar.
       source.error = Exception('sem internet');
-      final offline = await repository.getCurrent(testLocation);
+      final offline = await repository.getCurrent(
+        testLocation,
+        forceRefresh: true,
+      );
       expect(offline.index, 42);
       expect(offline.isStale, isTrue);
       expect(offline.locationLabel, 'Último índice salvo');

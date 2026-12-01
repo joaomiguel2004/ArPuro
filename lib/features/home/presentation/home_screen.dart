@@ -53,8 +53,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     unawaited(ref.read(riskAlertServiceProvider).initialize());
+    // Atualização automática: a cada 15 min a Home relê o índice. Dentro da
+    // validade do cache (30 min) a leitura vem do aparelho, sem gastar dados.
     _refreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
-      if (mounted) unawaited(_refreshAirQuality());
+      if (mounted) unawaited(_refreshAirQuality(force: false));
     });
   }
 
@@ -101,7 +103,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     IndexInfoSheet.show(context);
   }
 
-  Future<void> _refreshAirQuality() async {
+  /// [force] (padrão em ações do usuário) ignora a validade do cache.
+  Future<void> _refreshAirQuality({bool force = true}) async {
+    if (force) ref.read(airQualityRefreshRequestProvider).requestForceRefresh();
     ref.invalidate(homeLocationProvider);
     ref.invalidate(monitoredLocationProvider);
     try {

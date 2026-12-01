@@ -205,10 +205,7 @@ class FakeReportRepository implements ReportRepository {
   @override
   Future<void> flagPhoto(String reportId, {required String sessionUid}) async {
     photoFlags.add((reportId: reportId, sessionUid: sessionUid));
-    _update(
-      reportId,
-      (r) => r.copyWithForTest(photoFlags: r.photoFlags + 1),
-    );
+    _update(reportId, (r) => r.copyWithForTest(photoFlags: r.photoFlags + 1));
   }
 
   /// Simula outras pessoas denunciando a foto.
@@ -242,10 +239,7 @@ class FakeReportRepository implements ReportRepository {
   @override
   Future<void> flagSpam(String reportId, {required String sessionUid}) async {
     spamFlags.add((reportId: reportId, sessionUid: sessionUid));
-    _update(
-      reportId,
-      (r) => r.copyWithForTest(spamFlags: r.spamFlags + 1),
-    );
+    _update(reportId, (r) => r.copyWithForTest(spamFlags: r.spamFlags + 1));
   }
 
   /// Simula outras pessoas sinalizando o foco como falso/spam.
@@ -305,8 +299,11 @@ class FakeRiskAlertService implements RiskAlertService {
   }
 
   @override
-  Future<void> notifyIfCritical(HomeAirQuality reading) async {
-    if (shouldTriggerCriticalAlert(reading)) {
+  Future<void> notifyIfRiskAtLeast(
+    HomeAirQuality reading, {
+    RespiratoryRisk minRisk = RespiratoryRisk.critical,
+  }) async {
+    if (shouldTriggerRiskAlert(reading, minRisk: minRisk)) {
       alerts.add(reading);
     }
   }

@@ -49,7 +49,8 @@ void arpuroCallbackDispatcher() {
 
 /// Coordena tarefas em segundo plano via WorkManager no Android:
 /// 1) sincroniza denúncias + fotos aguardando Wi-Fi mesmo com o app fechado (RNF04);
-/// 2) verifica periodicamente picos críticos do IQAr na região salva (RF12).
+/// 2) renova o cache do IQAr e verifica a piora do ar na região salva a cada
+///    hora, conforme o nível de alerta escolhido no Perfil (RF12).
 class BackgroundSyncWorker {
   static const syncPendingUniqueName = 'arpuro_wifi_sync_periodic';
   static const syncPendingOneOffUniqueName = 'arpuro_wifi_sync_immediate';
@@ -74,12 +75,15 @@ class BackgroundSyncWorker {
         constraints: Constraints(networkType: NetworkType.unmetered),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       );
+      // Atualização em segundo plano: a cada hora renova o cache do IQAr
+      // (validade de 30 min) e verifica piora do ar para os alertas.
+      // `update` aplica a nova frequência em quem já tinha a tarefa agendada.
       await Workmanager().registerPeriodicTask(
         airRiskCheckUniqueName,
         airRiskCheckTaskName,
-        frequency: const Duration(hours: 6),
+        frequency: const Duration(hours: 1),
         constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       );
     } catch (error) {
       debugPrint('WorkManager indisponível neste ambiente: $error');
@@ -177,9 +181,9 @@ class BackgroundSyncWorker {
         cache: const AirQualityCache(),
       );
       final reading = await repo.getCurrent(location);
-      await LocalRiskAlertService().notifyIfCritical(
+      await LocalRiskAlertService().notifyIfRiskAtLeast(
         reading,
-        allowHighForSensitiveGroups: settings.healthGroups.isNotEmpty,
+        minRisk: settings.alertMinRisk,
       );
       return true;
     } catch (_) {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../health/domain/breathing_status.dart';
 import '../../health/presentation/health_providers.dart';
+import '../../home/domain/air_quality.dart';
 import '../data/settings_repository.dart';
 import '../domain/app_settings.dart';
 import '../domain/settings_repository.dart';
@@ -35,6 +36,11 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     await _saveAndEmit(current.copyWith(notificationsEnabled: enabled));
   }
 
+  Future<void> setAlertMinRisk(RespiratoryRisk risk) async {
+    final current = await _currentSettings();
+    await _saveAndEmit(current.copyWith(alertMinRisk: risk));
+  }
+
   Future<void> setAnonymousByDefault(bool enabled) async {
     final current = await _currentSettings();
     await _saveAndEmit(current.copyWith(anonymousByDefault: enabled));
@@ -52,7 +58,8 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   }
 
   Future<AppSettings> _currentSettings() async {
-    return state.asData?.value ?? await ref.read(settingsRepositoryProvider).load();
+    return state.asData?.value ??
+        await ref.read(settingsRepositoryProvider).load();
   }
 
   Future<void> _saveAndEmit(AppSettings next) async {

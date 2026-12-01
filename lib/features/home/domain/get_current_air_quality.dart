@@ -8,6 +8,8 @@ class GetCurrentAirQuality {
 
   const GetCurrentAirQuality(this._repository);
 
-  Future<HomeAirQuality> call(HomeLocation location) =>
-      _repository.getCurrent(location);
+  Future<HomeAirQuality> call(
+    HomeLocation location, {
+    bool forceRefresh = false,
+  }) => _repository.getCurrent(location, forceRefresh: forceRefresh);
 }

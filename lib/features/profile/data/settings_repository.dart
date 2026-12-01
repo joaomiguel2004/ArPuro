@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../health/domain/breathing_status.dart';
+import '../../home/domain/air_quality.dart';
 import '../domain/app_settings.dart';
 import '../domain/settings_repository.dart';
 
@@ -8,6 +9,7 @@ import '../domain/settings_repository.dart';
 class LocalSettingsRepository implements SettingsRepository {
   static const _healthGroupsKey = 'settings_health_groups';
   static const _notificationsEnabledKey = 'settings_notifications_enabled';
+  static const _alertMinRiskKey = 'settings_alert_min_risk';
   static const _anonymousByDefaultKey = 'settings_anonymous_by_default';
   static const _breathingStatusKey = 'settings_breathing_status';
   static const _breathingUpdatedAtKey = 'settings_breathing_updated_at';
@@ -33,6 +35,11 @@ class LocalSettingsRepository implements SettingsRepository {
         preferences.getBool(_notificationsEnabledKey) ?? true;
     final anonymousByDefault =
         preferences.getBool(_anonymousByDefaultKey) ?? true;
+    final storedAlertRisk = preferences.getString(_alertMinRiskKey);
+    final alertMinRisk = RespiratoryRisk.values.firstWhere(
+      (risk) => risk.name == storedAlertRisk,
+      orElse: () => AppSettings.defaultAlertMinRisk,
+    );
 
     final updatedAtRaw = preferences.getString(_breathingUpdatedAtKey);
     final updatedAt = updatedAtRaw == null
@@ -48,6 +55,7 @@ class LocalSettingsRepository implements SettingsRepository {
     return AppSettings(
       healthGroups: healthGroups,
       notificationsEnabled: notificationsEnabled,
+      alertMinRisk: alertMinRisk,
       anonymousByDefault: anonymousByDefault,
       breathingStatus: breathingStatus,
       breathingUpdatedAt: isSameDay ? updatedAt : null,
@@ -65,6 +73,7 @@ class LocalSettingsRepository implements SettingsRepository {
       _notificationsEnabledKey,
       settings.notificationsEnabled,
     );
+    await preferences.setString(_alertMinRiskKey, settings.alertMinRisk.name);
     await preferences.setBool(
       _anonymousByDefaultKey,
       settings.anonymousByDefault,
