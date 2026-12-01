@@ -66,9 +66,31 @@ final getCurrentAirQualityProvider = Provider<GetCurrentAirQuality>(
   (ref) => GetCurrentAirQuality(ref.watch(airQualityRepositoryProvider)),
 );
 
+/// Pedido de atualização manual da Home. Quando marcado, a próxima leitura
+/// ignora a validade do cache e vai à rede; é consumido em seguida.
+class AirQualityRefreshRequest {
+  bool _force = false;
+
+  void requestForceRefresh() => _force = true;
+
+  bool consume() {
+    final force = _force;
+    _force = false;
+    return force;
+  }
+}
+
+final airQualityRefreshRequestProvider = Provider<AirQualityRefreshRequest>(
+  (ref) => AirQualityRefreshRequest(),
+);
+
 final homeAirQualityProvider = FutureProvider<HomeAirQuality>((ref) async {
   final location = await ref.watch(monitoredLocationProvider.future);
-  return ref.watch(getCurrentAirQualityProvider)(location);
+  final forceRefresh = ref.read(airQualityRefreshRequestProvider).consume();
+  return ref.watch(getCurrentAirQualityProvider)(
+    location,
+    forceRefresh: forceRefresh,
+  );
 });
 
 final riskAlertServiceProvider = Provider<RiskAlertService>(
@@ -76,7 +98,8 @@ final riskAlertServiceProvider = Provider<RiskAlertService>(
 );
 
 /// Monitora a leitura atual do IQAr e dispara notificação local quando o risco
-/// atingir nível crítico e as notificações estiverem ativadas no Perfil (RF12).
+/// atingir o nível escolhido no Perfil e as notificações estiverem ativadas
+/// (RF12 + alertas personalizados de piora).
 final riskAlertMonitorProvider = Provider<void>((ref) {
   final settings = ref.watch(appSettingsProvider).asData?.value;
   final reading = ref.watch(homeAirQualityProvider).asData?.value;
@@ -84,7 +107,11 @@ final riskAlertMonitorProvider = Provider<void>((ref) {
   if (settings == null || !settings.notificationsEnabled || reading == null) {
     return;
   }
-  if (!shouldTriggerCriticalAlert(reading)) return;
+  if (!shouldTriggerRiskAlert(reading, minRisk: settings.alertMinRisk)) return;
 
-  unawaited(ref.read(riskAlertServiceProvider).notifyIfCritical(reading));
+  unawaited(
+    ref
+        .read(riskAlertServiceProvider)
+        .notifyIfRiskAtLeast(reading, minRisk: settings.alertMinRisk),
+  );
 });

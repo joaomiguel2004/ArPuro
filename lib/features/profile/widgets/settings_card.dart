@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../home/domain/air_quality.dart';
 import '../../home/presentation/home_providers.dart';
 import '../domain/app_settings.dart';
 import '../presentation/settings_providers.dart';
@@ -52,8 +53,15 @@ class SettingsCard extends ConsumerWidget {
                 subtitle: 'Alertas em picos de poluição',
                 value: settings.notificationsEnabled,
                 onChanged: (value) => _toggleNotifications(ref, value),
-                showDivider: true,
+                showDivider: !settings.notificationsEnabled,
               ),
+              if (settings.notificationsEnabled)
+                _AlertLevelRow(
+                  selected: settings.alertMinRisk,
+                  onSelected: (risk) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setAlertMinRisk(risk),
+                ),
               const _AnonymousGuaranteeRow(),
             ],
           ),
@@ -121,6 +129,83 @@ class _SettingRow extends StatelessWidget {
             inactiveTrackColor: AppColors.surfaceBorder,
             thumbColor: WidgetStateProperty.all(Colors.white),
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Alertas personalizados: o usuário escolhe a partir de qual risco
+/// respiratório quer ser avisado quando o ar piorar.
+class _AlertLevelRow extends StatelessWidget {
+  final RespiratoryRisk selected;
+  final ValueChanged<RespiratoryRisk> onSelected;
+
+  const _AlertLevelRow({required this.selected, required this.onSelected});
+
+  static const _options = [
+    RespiratoryRisk.moderate,
+    RespiratoryRisk.high,
+    RespiratoryRisk.critical,
+  ];
+
+  String get _hint => switch (selected) {
+    RespiratoryRisk.low || RespiratoryRisk.moderate =>
+      'Mais avisos: indicado para asma, bronquite, crianças e idosos.',
+    RespiratoryRisk.high => 'Equilíbrio entre proteção e poucos avisos.',
+    RespiratoryRisk.critical => 'Só avisa nos picos mais graves de poluição.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(bottom: 14),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.subtleBg, width: 1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Avisar quando o risco chegar a',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final risk in _options)
+                ChoiceChip(
+                  label: Text(risk.label),
+                  selected: risk == selected,
+                  showCheckmark: false,
+                  selectedColor: Color(risk.colorValue),
+                  backgroundColor: AppColors.surface,
+                  side: BorderSide(
+                    color: risk == selected
+                        ? Color(risk.colorValue)
+                        : AppColors.surfaceBorder,
+                  ),
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: risk == selected ? Colors.white : AppColors.textMain,
+                  ),
+                  onSelected: (_) => onSelected(risk),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _hint,
+            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
           ),
         ],
       ),

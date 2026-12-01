@@ -29,6 +29,10 @@ class MapScreen extends ConsumerStatefulWidget {
 
 class _MapScreenState extends ConsumerState<MapScreen> {
   static const _placeRadiusMeters = 3000.0;
+
+  /// Raio do card "Atenção na Região" em volta do usuário. Focos mais longe
+  /// continuam no mapa, mas não geram alerta.
+  static const _regionRadiusMeters = 10000.0;
   static const _approximateAccuracyMeters = 500.0;
 
   final TextEditingController _searchController = TextEditingController();
@@ -52,12 +56,25 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     super.dispose();
   }
 
+  void _openFilters() {
+    _searchFocus.unfocus();
+    MapFilterSheet.show(
+      context,
+      category: _selectedCategory,
+      timeRange: _selectedTimeRange,
+      onCategoryChanged: (category) =>
+          setState(() => _selectedCategory = category),
+      onTimeRangeChanged: (range) => setState(() => _selectedTimeRange = range),
+    );
+  }
+
   List<MapReport> _filter(List<MapReport> reports) {
     final maxAge = _selectedTimeRange.maxAge;
     final now = DateTime.now();
     return [
       for (final report in reports)
-        if ((_selectedCategory == null || report.category == _selectedCategory) &&
+        if ((_selectedCategory == null ||
+                report.category == _selectedCategory) &&
             (maxAge == null || now.difference(report.createdAt) <= maxAge))
           report,
     ];
@@ -176,17 +193,33 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   ({String title, String description, MapReport? fire}) _regionSummary(
     List<MapReport> reports,
+    MapCenter center,
   ) {
     final place = _selectedPlace;
     if (place == null) {
-      final fire = reports.where((r) => r.hasPlume).firstOrNull;
+      // Só focos a até 10 km contam como "na região": antes o card mostrava
+      // o primeiro foco do banco, mesmo a milhares de km do usuário.
+      final nearby = [
+        for (final report in reports)
+          if (distanceBetweenMeters(
+                center.latitude,
+                center.longitude,
+                report.latitude,
+                report.longitude,
+              ) <=
+              _regionRadiusMeters)
+            report,
+      ];
+      final fire = nearby.where((r) => r.hasPlume).firstOrNull;
       return (
-        title: 'Atenção na Região',
+        title: nearby.isEmpty ? 'Sem focos por perto' : 'Atenção na Região',
         description: fire != null
             ? 'Foco de fumaça a ${fire.distanceText}.'
             : reports.isEmpty
             ? 'Nenhuma ocorrência encontrada para este filtro.'
-            : '${reports.length} ocorrência(s) ativa(s) na região.',
+            : nearby.isEmpty
+            ? 'Nenhuma ocorrência a até 10 km de você.'
+            : '${nearby.length} ocorrência(s) ativa(s) na região.',
         fire: fire,
       );
     }
@@ -213,11 +246,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  String? _locationNotice(
-    MapCenter center,
-    bool locating,
-    bool isOffline,
-  ) {
+  String? _locationNotice(MapCenter center, bool locating, bool isOffline) {
     if (isOffline) {
       return 'Modo offline: exibindo focos salvos no aparelho.';
     }
@@ -241,7 +270,10 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final isOffline = ref.watch(isOnlineProvider).asData?.value == false;
     final showTiles = ref.watch(mapTilesEnabledProvider) && !isOffline;
     final visibleReports = _filter(ref.watch(mapReportsProvider));
-    final summary = _regionSummary(visibleReports);
+    final summary = _regionSummary(visibleReports, center);
+    final activeFilters =
+        (_selectedCategory == null ? 0 : 1) +
+        (_selectedTimeRange == ReportTimeRange.all ? 0 : 1);
     final notice = _locationNotice(center, locating, isOffline);
     final place = _selectedPlace;
     ref.watch(favoritePlacesProvider);
@@ -286,19 +318,42 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _MapSearchBar(
-                      controller: _searchController,
-                      focusNode: _searchFocus,
-                      searching: _searching,
-                      selectedPlaceFavorite: place == null
-                          ? null
-                          : favoritesNotifier.containsPlace(place),
-                      onToggleFavorite: place == null
-                          ? null
-                          : () => _toggleFavoritePlace(place),
-                      onSubmitted: (_) => _search(),
-                      onClear: _clearSearch,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MapSearchBar(
+                            controller: _searchController,
+                            focusNode: _searchFocus,
+                            searching: _searching,
+                            selectedPlaceFavorite: place == null
+                                ? null
+                                : favoritesNotifier.containsPlace(place),
+                            onToggleFavorite: place == null
+                                ? null
+                                : () => _toggleFavoritePlace(place),
+                            onSubmitted: (_) => _search(),
+                            onClear: _clearSearch,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        MapFilterButton(
+                          activeCount: activeFilters,
+                          onPressed: _openFilters,
+                        ),
+                      ],
                     ),
+                    if (activeFilters > 0) ...[
+                      const SizedBox(height: 8),
+                      MapActiveFiltersPill(
+                        category: _selectedCategory,
+                        timeRange: _selectedTimeRange,
+                        onTap: _openFilters,
+                        onClear: () => setState(() {
+                          _selectedCategory = null;
+                          _selectedTimeRange = ReportTimeRange.all;
+                        }),
+                      ),
+                    ],
                     if (_searchResults != null && _searchResults!.isNotEmpty)
                       _SearchResultsList(
                         places: _searchResults!,
@@ -310,15 +365,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       _SearchMessage(text: _searchMessage!),
                   ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              MapFilterChips(
-                selectedCategory: _selectedCategory,
-                onSelected: (category) =>
-                    setState(() => _selectedCategory = category),
-                selectedTimeRange: _selectedTimeRange,
-                onTimeRangeSelected: (range) =>
-                    setState(() => _selectedTimeRange = range),
               ),
               const SizedBox(height: 10),
               Padding(
@@ -420,7 +466,9 @@ class _LocationNotice extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Icon(
-                  isOffline ? Icons.cloud_off_outlined : Icons.location_searching,
+                  isOffline
+                      ? Icons.cloud_off_outlined
+                      : Icons.location_searching,
                   size: 16,
                   color: AppColors.warning,
                 ),

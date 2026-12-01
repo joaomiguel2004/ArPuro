@@ -40,6 +40,53 @@ class AirQualityCache {
     }
   }
 
+  /// Distância máxima entre o local salvo e o atual para reaproveitar uma
+  /// leitura ainda válida. As consultas já arredondam a posição em ~1 km.
+  static const double _maxFreshDistanceMeters = 1500;
+
+  /// Leitura salva ainda dentro da validade [maxAge] e do mesmo local, para
+  /// a Home abrir sem gastar dados. Devolve `null` se não houver leitura
+  /// válida; nesse caso o app consulta a API de novo.
+  Future<HomeAirQuality?> loadFresh({
+    required HomeLocation location,
+    required Duration maxAge,
+    DateTime? now,
+  }) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final raw = preferences.getString(_key);
+      final rawMeta = preferences.getString(_metaKey);
+      if (raw == null || rawMeta == null) return null;
+
+      final meta = jsonDecode(rawMeta);
+      if (meta is! Map<String, dynamic>) return null;
+      final savedAtRaw = meta['savedAt'];
+      final savedAt = savedAtRaw is String
+          ? DateTime.tryParse(savedAtRaw)
+          : null;
+      final savedLat = (meta['lat'] as num?)?.toDouble();
+      final savedLng = (meta['lng'] as num?)?.toDouble();
+      if (savedAt == null || savedLat == null || savedLng == null) return null;
+
+      final age = (now ?? DateTime.now()).toUtc().difference(savedAt);
+      if (age.isNegative || age >= maxAge) return null;
+
+      final distance = distanceBetweenMeters(
+        savedLat,
+        savedLng,
+        location.latitude,
+        location.longitude,
+      );
+      if (distance > _maxFreshDistanceMeters) return null;
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      return parseHomeAirQuality(decoded, location.label);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<HomeAirQuality?> load({
     HomeLocation? currentLocation,
     DateTime? now,
@@ -87,7 +134,9 @@ class AirQualityCache {
       }
 
       final savedAtRaw = meta['savedAt'];
-      final savedAt = savedAtRaw is String ? DateTime.tryParse(savedAtRaw) : null;
+      final savedAt = savedAtRaw is String
+          ? DateTime.tryParse(savedAtRaw)
+          : null;
       if (savedAt != null) {
         final days = now.toUtc().difference(savedAt).inDays;
         if (days >= 1) {

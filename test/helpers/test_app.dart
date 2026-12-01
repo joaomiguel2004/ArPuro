@@ -22,10 +22,12 @@ import 'package:arpuro/features/map/domain/map_place.dart';
 import 'package:arpuro/features/map/domain/wind.dart';
 import 'package:arpuro/features/map/presentation/map_location_providers.dart';
 import 'package:arpuro/features/map/presentation/map_providers.dart';
+import 'package:arpuro/features/map/widgets/map_filter_chips.dart';
 import 'package:arpuro/features/profile/data/export_file_saver.dart';
 import 'package:arpuro/features/profile/presentation/export_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const testLocation = HomeLocation(
@@ -205,10 +207,7 @@ class FakeReportRepository implements ReportRepository {
   @override
   Future<void> flagPhoto(String reportId, {required String sessionUid}) async {
     photoFlags.add((reportId: reportId, sessionUid: sessionUid));
-    _update(
-      reportId,
-      (r) => r.copyWithForTest(photoFlags: r.photoFlags + 1),
-    );
+    _update(reportId, (r) => r.copyWithForTest(photoFlags: r.photoFlags + 1));
   }
 
   /// Simula outras pessoas denunciando a foto.
@@ -242,10 +241,7 @@ class FakeReportRepository implements ReportRepository {
   @override
   Future<void> flagSpam(String reportId, {required String sessionUid}) async {
     spamFlags.add((reportId: reportId, sessionUid: sessionUid));
-    _update(
-      reportId,
-      (r) => r.copyWithForTest(spamFlags: r.spamFlags + 1),
-    );
+    _update(reportId, (r) => r.copyWithForTest(spamFlags: r.spamFlags + 1));
   }
 
   /// Simula outras pessoas sinalizando o foco como falso/spam.
@@ -305,8 +301,11 @@ class FakeRiskAlertService implements RiskAlertService {
   }
 
   @override
-  Future<void> notifyIfCritical(HomeAirQuality reading) async {
-    if (shouldTriggerCriticalAlert(reading)) {
+  Future<void> notifyIfRiskAtLeast(
+    HomeAirQuality reading, {
+    RespiratoryRisk minRisk = RespiratoryRisk.critical,
+  }) async {
+    if (shouldTriggerRiskAlert(reading, minRisk: minRisk)) {
       alerts.add(reading);
     }
   }
@@ -526,4 +525,22 @@ class FakePlaceSearch implements PlaceSearchDataSource {
       ),
     ];
   }
+}
+
+/// Abre o painel de filtros do mapa, toca nas opções na ordem dada e fecha
+/// em "Pronto".
+Future<void> applyMapFilters(WidgetTester tester, List<String> options) async {
+  await tester.tap(find.byTooltip('Filtrar focos'));
+  await tester.pumpAndSettle();
+  for (final option in options) {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MapFilterSheet),
+        matching: find.text(option),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.text('Pronto'));
+  await tester.pumpAndSettle();
 }

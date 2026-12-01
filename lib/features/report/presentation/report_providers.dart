@@ -331,9 +331,17 @@ MapReport toMapReport(
   );
 }
 
+/// Distância no formato brasileiro: "800 m", "6,1 km", "10.313 km".
 String formatDistance(double meters) {
   if (meters < 1000) return '${(meters / 10).round() * 10} m';
-  return '${(meters / 1000).toStringAsFixed(1)} km';
+  final km = meters / 1000;
+  if (km < 100) return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+  final digits = km.round().toString();
+  final grouped = digits.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => '.',
+  );
+  return '$grouped km';
 }
 
 String formatElapsed(Duration elapsed) {

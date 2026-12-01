@@ -153,7 +153,9 @@ class ExportButton extends ConsumerWidget {
               if (result.savedPath != null) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Salvo em: ${result.savedPath}',
+                  result.savedPath!.startsWith('Download/')
+                      ? 'Salvo na pasta Downloads do celular.'
+                      : 'Salvo em: ${result.savedPath}',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textMuted,

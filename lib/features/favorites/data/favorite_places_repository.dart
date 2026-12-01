@@ -17,9 +17,7 @@ class LocalFavoritePlacesRepository implements FavoritePlacesRepository {
       if (raw == null || raw.isEmpty) return const [];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
-      return [
-        for (final item in decoded) ?_fromJson(item),
-      ];
+      return [for (final item in decoded) ?_fromJson(item)];
     } catch (_) {
       return const [];
     }
