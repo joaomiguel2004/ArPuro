@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../dashboard/presentation/public_dashboard_screen.dart';
+import '../../dashboard/widgets/dashboard_widgets.dart';
 import '../../favorites/widgets/favorite_places_card.dart';
 import '../widgets/user_card.dart';
 import '../widgets/stats_grid.dart';
 import '../widgets/health_chips.dart';
 import '../widgets/settings_card.dart';
-import '../widgets/export_button.dart';
 import '../widgets/notifications_sheet.dart';
 import '../domain/user_profile.dart';
 import 'profile_providers.dart';
@@ -137,7 +138,13 @@ class ProfileScreen extends ConsumerWidget {
                     const SizedBox(height: 24),
                     const SettingsCard(),
                     const SizedBox(height: 24),
-                    const ExportButton(),
+                    DashboardEntryCard(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const PublicDashboardScreen(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

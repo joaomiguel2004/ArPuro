@@ -504,7 +504,7 @@ void main() {
       expect(find.byType(HealthHistoryChartCard), findsOneWidget);
       expect(find.text('Histórico Diário e Sintomas'), findsOneWidget);
 
-      // Volta à Home -> Perfil: valida Anonimato Sempre Ativo, Favoritos e Exportação PDF/CSV.
+      // Volta à Home -> Perfil: valida Anonimato Sempre Ativo, Favoritos e Exportação PDF/CSV pelo painel.
       await tester.tap(find.text('Início'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('U'));
@@ -513,6 +513,10 @@ void main() {
       expect(find.text('Anonimato Sempre Ativo'), findsOneWidget);
       expect(find.text('LOCAIS FAVORITOS'), findsOneWidget);
       expect(find.text('Jardins'), findsWidgets);
+      // A exportação fica dentro do Painel para gestores.
+      await tester.ensureVisible(find.text('Painel para gestores'));
+      await tester.tap(find.text('Painel para gestores'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Exportar Dados Regionais (.PDF / .CSV)'));
       await tester.tap(find.text('Exportar Dados Regionais (.PDF / .CSV)'));
       await tester.pumpAndSettle();
