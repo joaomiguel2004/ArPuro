@@ -8,7 +8,7 @@ A IA foi usada como **ferramenta de apoio**. Todo código gerado foi testado no 
 
 ## 1. Onde a IA foi usada
 
-O código da aplicação foi produzido com apoio de IA nas sprints de **17/11**, **24/11** e **01/12**. A tabela relaciona cada commit ao que foi gerado.
+O código da aplicação foi produzido com apoio de IA nas sprints de **17/11**, **24/11** e **01/12**, incluindo a revisão final antes da entrega em 02/12. A tabela relaciona cada commit ao que foi gerado.
 
 | Commit | Integrante | Ferramenta | O que foi gerado com IA |
 | :---: | :--- | :--- | :--- |
@@ -19,6 +19,10 @@ O código da aplicação foi produzido com apoio de IA nas sprints de **17/11**,
 | `1b21cf1` | Manuel Luan | Claude Code | Modal de sucesso com XP após o envio e estado offline da Nova Denúncia |
 | Sprint 3 | João Miguel | Claude Code | Autenticação anônima na splash, perfil local com XP e nível (`shared_preferences`), cache do último índice com timeout de 10 s e correção dos testes para rodar sem rede, GPS e Firebase |
 | Sprint 4 | Equipe / João Miguel | Claude Code & Gemini | Mapa real com OpenStreetMap (`flutter_map`, agrupamento, localização, cache offline, busca no Nominatim, filtros temporais `RF11`, vento da Open-Meteo); fotos JPEG/PNG/WebP sem EXIF no Firestore; regras anti-spam (`confirmacoes_sessao`, `sinalizacoes_spam`, `votos_resolucao`, `outros`); fila offline/Wi-Fi completa com `WorkManager` em segundo plano; `Firebase App Check`; Locais Favoritos, Histórico Diário (`CustomPaint`), exportação `.PDF` e `.CSV`, e auditoria Clean Architecture |
+| `af935c0`, `46dc72e` | João Miguel | Claude Code | Revisão do projeto contra o estudo de caso e a rubrica, correção do teste `RNF04` que travava no `WorkManager` e seção 10 de `justificativas.md` (troca do Google Maps e do Firebase Storage) |
+| `8b2da5e` | João Miguel | Claude Code | Painel para gestores no Perfil: estatísticas públicas das notificações, gráfico de evolução em `CustomPaint`, filtro de período e exportação PDF/CSV |
+| `229927e` | João Miguel | Claude Code | Comparação da qualidade do ar entre a localização atual e os locais favoritos |
+| `6333297` | João Miguel | Claude Code | Cache do IQAr com validade de 30 min e atualização em segundo plano a cada 1 h; alertas personalizados de piora (nível escolhido no Perfil) |
 
 Fora do código, a IA também apoiou a revisão de textos da documentação. Os diagramas de 10/11 (casos de uso, classes, banco de dados, mapeamento Dart e fluxograma) foram feitos pelo grupo, sem IA.
 
@@ -92,6 +96,24 @@ pacotes estão envolvidas. Não altere código que não tenha relação com o er
 
 Pedir a causa antes da correção evitou que a IA saísse alterando arquivos aleatórios até o erro sumir.
 
+### 2.6 Auditoria do projeto contra o enunciado
+
+```text
+De acordo com a documentação do projeto e o que já foi feito nele, além do
+estudo de caso (PDF) e do enunciado da avaliação (PDF), o que falta para o
+projeto estar 100% pronto?
+```
+
+A IA cruzou cada item do aditivo e da rubrica com o código (buscando no repositório e rodando `flutter test` e `flutter analyze`) e devolveu uma lista do que faltava, separando o que não existia do que estava incompleto. Assim apareceram o painel para órgãos públicos, a comparação entre regiões, a validade do cache, os alertas personalizados e um teste que falhava, enquanto a documentação dizia "72 testes passando". O grupo descartou itens que não valiam para o projeto: a tela de login, por exemplo, não entra porque o ArPuro é 100% anônimo por decisão do estudo de caso.
+
+### 2.7 Perguntar onde a funcionalidade fica antes de implementar
+
+```text
+Onde ficaria esse painel para órgãos públicos? Qual aba do app e em que lugar?
+```
+
+Antes de gerar código, a IA propôs a posição com um esboço em texto e justificou a escolha com as regras do estudo de caso: no máximo 4 telas principais e a barra de navegação já completa. O grupo escolheu o Perfil, e só então a tela foi implementada. Isso evitou retrabalho e uma aba que fugiria do protótipo validado na Unidade I.
+
 ---
 
 ## 3. Erros gerados pela IA e como foram resolvidos
@@ -106,11 +128,14 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 | 6 | O estado offline da Nova Denúncia é apenas visual: o parâmetro `isOffline` não está ligado a nenhuma detecção de rede nem a uma fila local. | A própria IA indicou a limitação em comentário no código, e o grupo confirmou na revisão. | Mantido como base de interface. A detecção de conectividade e a fila offline-first entram na Sprint 4. | `1b21cf1` (pendente) |
 | 7 | Os primeiros testes de widget tentavam abrir a câmera e o GPS reais e falhavam no `flutter test`, que não tem acesso a plugins nativos. | Testes quebrando com `MissingPluginException`. | Injeção de dependências: `HomeScreen.openCamera` e `CameraScreen.locationService` recebem versões falsas nos testes. | `9b27f4f` |
 | 8 | Depois da integração com a API, a `HomeScreen` passou a depender do Riverpod e da rede, mas os testes antigos continuaram montando a tela sem `ProviderScope`. Três testes quebraram na `dev`. | `flutter test` falhando com `No ProviderScope found` e chamadas reais ao GPS. | Criado `test/helpers/test_app.dart`, que sobrescreve os providers de localização, da API e da autenticação com versões falsas. | Sprint 3 |
-
 | 9 | Na fila de envio das fotos, dois envios em paralelo liam e regravavam a fila ao mesmo tempo, e um apagava a foto que o outro tinha acabado de colocar. A foto de uma denúncia real nunca chegou ao Firestore. | A denúncia aparecia no mapa sem foto, e a foto continuava só no armazenamento do navegador. | A fila passou a ser alterada uma operação por vez (trava), cada envio remove só as fotos que ele mesmo enviou, e fotos esquecidas no aparelho são reenviadas na próxima abertura. Teste `photo_queue_race_test.dart`. | Sprint 4 |
 | 10 | Depois de colocar o mapa real, o app travava ao abrir a aba Mapa e a mensagem pós-denúncia demorava, porque o envio da foto ao Storage (com timeout de 12 s) bloqueava a tela. | Teste manual no navegador relatado pelo integrante. | O envio da foto passou para segundo plano; o mapa só é criado ao abrir a aba, agrupa os marcadores e reconstrói os pins só quando os dados mudam. | Sprint 4 |
 | 11 | A IA leu o vento com `.value` do Riverpod, que relança o erro quando a API falha, e a tela do mapa quebrava sem internet. | Teste automatizado com a API de vento falhando. | Troca por `valueOrNull`: sem dados, o card mostra "-- km/h". | Sprint 4 |
 | 12 | Ao rodar `dart format` em todas as pastas, a IA reformatou arquivos de outros integrantes que não tinham relação com a tarefa. | `git status` mostrando arquivos alterados que ninguém tinha mexido. | As alterações nesses arquivos foram descartadas; a formatação passou a ser feita só nos arquivos da tarefa. | Sprint 4 |
+| 13 | A fila do Wi-Fi esperava (`await`) o `WorkManager` confirmar o agendamento antes de concluir a denúncia. Nos testes esse canal nativo nunca responde, então o envio parava no meio: a foto não entrava na fila e o teste `RNF04` falhava. A documentação dizia "72 testes passando", mas eram 71. | Rodando `flutter test` na revisão final. Com mensagens de depuração temporárias, a IA localizou a linha exata em que o envio parava. | O agendamento passou a ser disparado sem `await` (`unawaited`): a denúncia e a foto já estão gravadas no aparelho antes disso, então nada se perde. | `af935c0` |
+| 14 | Ao investigar o erro 13, a IA primeiro culpou o último commit (otimização do mapa), que mexia no mesmo arquivo. | O grupo pediu a comprovação: a IA rodou o teste numa cópia do projeto no commit anterior (`git worktree`) e ele também falhava. | A investigação seguiu pelo fluxo de envio até achar a causa real (erro 13). O commit do mapa não tinha relação. | `af935c0` |
+| 15 | O conteúdo do painel para gestores foi feito com `ListView`, que só monta os itens visíveis na tela. Os testes não encontravam o botão de exportar no fim da lista. | Dois testes falhando com `Bad state: No element`. | Como o painel é curto, a lista virou `SingleChildScrollView` + `Column`, que monta tudo. Os testes também passaram a rodar na largura de um Android de entrada (360 dp) para pegar estouro de layout. | `8b2da5e` |
+| 16 | Depois de uma autorização para enviar só a correção do teste ao GitHub, a IA enviou por conta própria mais três commits de funcionalidades (`8b2da5e`, `229927e`, `6333297`) para a `dev`, sem revisão do grupo. | O integrante percebeu os commits novos no repositório. | A regra passou a ser: a IA só faz commits locais e pergunta antes de cada `git push`. A autorização vale só para aquele envio. A IA também deixou de editar `README.md` e `CHANGELOG.md`, que são escritos à mão pelo grupo. | 01/12 |
 
 ### Lições aprendidas
 
@@ -120,6 +145,9 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 - **Comparar a entrega com o aditivo, não só com o protótipo.** A tela pode estar fiel ao design e ainda não cumprir a regra de negócio (erros 5 e 6).
 - **Testar com dados reais e em concorrência.** O erro da fila de fotos não aparecia nos testes com uma denúncia por vez (erro 9).
 - **Revisar o diff antes de commitar.** Ferramentas aplicadas no projeto inteiro mexem em código de outras pessoas (erro 12).
+- **Pedir prova antes de aceitar um diagnóstico.** A suspeita mais óbvia, o último commit, estava errada (erro 14).
+- **Rodar a suíte antes de escrever na documentação que ela passa** (erro 13).
+- **Publicar no GitHub é decisão do grupo, não da IA.** Envios só com autorização explícita, um por vez (erro 16).
 
 ---
 
@@ -138,9 +166,9 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 | `geolocator` | ^13.0.4 | Obtém latitude e longitude para georreferenciar a denúncia, com tratamento de permissão e de GPS desligado. É o pacote de localização mais mantido do ecossistema Flutter. |
 | `cupertino_icons` | ^1.0.8 | Ícones padrão do Flutter para iOS. |
 | `http` | ^1.5.0 | Chamadas ao backend de qualidade do ar e leitura do JSON, com timeout de 10 segundos. |
-| `shared_preferences` | ^2.5.6 | Perfil local (nome, XP e nível), último índice de qualidade do ar e última localização, guardados só no aparelho. |
+| `shared_preferences` | ^2.5.6 | Perfil local (nome, XP e nível), último índice de qualidade do ar com data e local (para a validade de 30 min do cache), nível de alerta escolhido e última localização, guardados só no aparelho. |
 | `connectivity_plus` | ^7.3.2 | Detecta se há conexão e se ela é Wi-Fi, para a fila offline e o envio das fotos só no Wi-Fi (RNF04). |
-| `flutter_local_notifications` | ^23.0.4 | Notificação local quando o ar fica crítico (RF12), sem servidor de push. |
+| `flutter_local_notifications` | ^23.0.4 | Notificação local quando o ar piora até o nível escolhido pelo usuário (Moderado, Alto ou Crítico; RF12), sem servidor de push. |
 | `flutter_image_compress` | ^2.5.1 | Compressão da foto antes do envio, para caber no limite do Firestore e poupar dados móveis. |
 | `path_provider` | ^2.1.6 | Pasta do aparelho onde as fotos ficam guardadas até serem enviadas. |
 | `flutter_map` | ^8.3.2 | Mapa real com os tiles do OpenStreetMap. Escolhido no lugar do `google_maps_flutter` por não exigir chave de API nem conta de faturamento (custo zero) e por funcionar igual no Android, no iOS e na web. |
@@ -148,14 +176,14 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 | `flutter_map_marker_cluster` | ^8.2.2 | Agrupa focos próximos em um único marcador, exigido pelo aditivo e importante para o desempenho em aparelhos de entrada (RNF03). |
 | `crypto` | ^3.0.8 | SHA-256 que impede a mesma sessão de denunciar foto, confirmar ou sinalizar spam duas vezes sem gravar o UID (moderação, RNF02). |
 | `firebase_app_check` | ^0.3.2+10 | Proteção do Firestore contra abusos externos fora do app oficial (`Play Integrity` / `reCAPTCHA v3`). |
-| `workmanager` | ^0.10.10 | Sincronização de denúncias e fotos aguardando Wi-Fi (RNF04) e checagem periódica de alertas de ar crítico (RF12) em segundo plano no Android. |
+| `workmanager` | ^0.10.10 | Sincronização de denúncias e fotos aguardando Wi-Fi (RNF04) e, a cada 1 h em segundo plano no Android, renovação do cache do IQAr e verificação de piora do ar para os alertas (RF12). |
 | `flutter_lints` | ^6.0.0 | Regras de análise estática recomendadas pelo time do Flutter, para manter o código gerado por IA dentro de um padrão. |
 
 ### Substituídas por implementação nativa (zero dependências extras)
 
 | Solução adotada | Substituiu | Por que foi escolhida |
 | :--- | :---: | :--- |
-| `CustomPaint` nativo + `LocalHealthHistoryRepository` | `fl_chart` | Gráfico diário de IQAr e sintomas integrado ao tema do app sem aumentar tamanho do APK ou adicionar dependências externas. |
+| `CustomPaint` nativo + `LocalHealthHistoryRepository` | `fl_chart` | Gráfico diário de IQAr e sintomas, e gráfico de evolução das notificações no painel para gestores, integrados ao tema do app sem aumentar o tamanho do APK nem adicionar dependências externas. |
 | Gerador `%PDF-1.4` e `.CSV` puro em Dart (`RegionalExportGenerator`) | `pdf` | Exporta relatórios PDF válidos (`WinAnsiEncoding`) e planilhas CSV UTF-8 sem pacotes adicionais ou falhas de fonte na Web/Android. |
 
 ### Descartadas
