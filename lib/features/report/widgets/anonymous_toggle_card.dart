@@ -1,31 +1,19 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 
-class AnonymousToggleCard extends StatelessWidget {
-  final bool isAnonymous;
-  final ValueChanged<bool> onChanged;
-
-  const AnonymousToggleCard({
-    super.key,
-    required this.isAnonymous,
-    required this.onChanged,
-  });
+/// Aviso fixo de garantia de anonimato em todos os envios (RF06 / RNF02),
+/// substituindo o antigo switch sem efeito prático.
+class AnonymousNoticeCard extends StatelessWidget {
+  const AnonymousNoticeCard({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.greenBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.surfaceBorder),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x05000000),
-            blurRadius: 6,
-            offset: Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFA7F3D0)),
       ),
       child: Row(
         children: [
@@ -33,50 +21,40 @@ class AnonymousToggleCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.subtleBg,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
-              Icons.lock_outline_rounded,
-              size: 20,
-              color: AppColors.textMain,
+              Icons.verified_user_outlined,
+              size: 22,
+              color: AppColors.primary,
             ),
           ),
           const SizedBox(width: 14),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Denúncia Anônima',
+                Text(
+                  'Envio 100% Anônimo',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textMain,
+                    color: AppColors.primaryDark,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
-                  isAnonymous
-                      ? 'Sua identidade está oculta'
-                      : 'Seu nome ficará visível na rede',
-                  style: const TextStyle(
+                  'Todos os envios são anônimos por padrão. Nenhum nome, conta ou ID do aparelho é salvo na denúncia e o EXIF da foto é removido.',
+                  style: TextStyle(
                     fontSize: 12,
+                    height: 1.35,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textMuted,
+                    color: Color(0xFF065F46),
                   ),
                 ),
               ],
             ),
-          ),
-          Switch(
-            value: isAnonymous,
-            onChanged: onChanged,
-            activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.primary,
-            inactiveThumbColor: Colors.white,
-            inactiveTrackColor: AppColors.surfaceBorder,
-            trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
           ),
         ],
       ),

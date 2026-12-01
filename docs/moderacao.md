@@ -65,6 +65,13 @@ votação, continuam com `status: "resolvida"` e seguem fora do mapa.
 Para reabrir um foco resolvido por engano, a equipe apaga o campo
 `votosResolucao` e os registros de `votos_resolucao` no Console.
 
+## Trava anti-spam de confirmações, focos falsos e expiração (30 dias)
+
+1. **Confirmação única por sessão (`confirmacoes_sessao`):** tocar em **"Eu também vi isso"** grava um documento de trava em `denuncias_focos/{id}/confirmacoes_sessao/{hash}` em lote atômico com `+1` em `confirmacoes`, impedindo spam de confirmações e de XP no servidor (`firestore.rules`).
+2. **Proximidade física de 5 km (`RF08`):** os botões **"Eu também vi isso"**, **"Foi resolvido"** e **"Sinalizar foco falso / spam"** ficam bloqueados quando o GPS indica distância superior a 5 km do foco.
+3. **Sinalização de foco falso / spam (`sinalizacoes_spam`):** cada sessão pode sinalizar o ponto uma vez em `denuncias_focos/{id}/sinalizacoes_spam/{hash}`, incrementando `denunciasSpam`. Ao atingir **3 sinalizações** de sessões diferentes, o foco sai automaticamente do mapa.
+4. **Expiração automática (`CRUD D`):** ocorrências com mais de 30 dias sem novas confirmações deixam de ser exibidas no mapa ativo, preservando o registro histórico no banco.
+
 ## Limites conhecidos
 
 - Uma pessoa mal-intencionada pode limpar os dados do app para ganhar uma nova

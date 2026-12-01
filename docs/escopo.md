@@ -9,7 +9,7 @@ O ArPuro é um aplicativo móvel em **Flutter/Dart com Firebase** que conecta a 
 Entregar até **01/12/2026** um aplicativo funcional que:
 
 1. Mostre o risco do ar da região em formato de semáforo, a partir de uma API pública.
-2. Permita notificar focos de poluição em até 3 toques, com foto, GPS e opção de anonimato.
+2. Permita notificar focos de poluição em até 3 toques, com foto, GPS e anonimato garantido por padrão.
 3. Exiba os focos notificados em um mapa colaborativo.
 4. Oriente o usuário com dicas de proteção de acordo com o risco do dia.
 
@@ -29,13 +29,13 @@ Os demais públicos do estudo de caso (professores, gestores públicos e pesquis
 | Módulo | Funcionalidades | Requisitos |
 | :--- | :--- | :--- |
 | **Acesso anônimo** | Autenticação anônima e automática pelo Firebase Auth ao abrir o app, sem tela de login, cadastro ou dado pessoal (ver seção 5.1) | Avaliação a) ii, RF06 |
-| **Semáforo do ar** | Índice AQI via API pública (HTTP + JSON); tradução do MP10 em linguagem simples; classificação de risco (baixo, moderado, alto, crítico); cache com aviso "Desatualizado" se a API cair ou passar de 10 s; atualização automática | RF01, RF02 |
-| **Notificação de focos** | Câmera e galeria; GPS e horário automáticos; categoria; envio anônimo; compressão da imagem e remoção do EXIF; foto guardada no Cloud Firestore (coleção `fotos_denuncias`) e enviada em segundo plano só com Wi-Fi; fila offline-first; moderação das fotos (seção 5.3) | RF03, RF04, RF05, RF06, RNF02, RNF04 |
-| **Mapa colaborativo** | Focos em mapa real do OpenStreetMap (`flutter_map`) nas coordenadas do GPS, com marcadores coloridos por categoria e agrupamento de focos próximos; posição do usuário com margem de erro; filtro por categoria; busca por bairro ou cidade (Nominatim); vento atual (Open-Meteo); confirmação "Eu também vi isso" e votação "Foi resolvido" (o foco sai do mapa com 3 votos de pessoas diferentes) | RF07, RF08, RF09, RF11, RF13, RNF03 |
-| **Saúde e proteção** | Guia de saúde por nível de risco; check-in de sintomas respiratórios; previsão sazonal | RF10 |
-| **Perfil local e gamificação** | Perfil guardado só no aparelho, com nome padrão "Usuário" que pode ser trocado por um apelido; XP e nível ganhos por denúncia, por validação feita e por confirmação recebida; contadores de denúncias, validações feitas e validações recebidas; avisos no sino do Perfil (denúncia confirmada, denúncia resolvida e subida de nível); perfil de saúde e notificações de risco (ver seção 5.1) | Aditivo Unidade II |
-| **Dados ambientais** | Favoritos de locais monitorados; histórico diário e gráficos; exportação em PDF | Aditivo Unidade II |
-| **Alertas** | Alertas personalizados de piora da qualidade do ar | RF12 |
+| **Semáforo do ar** | Índice IQAr (CONAMA) calculado localmente via API Open-Meteo com arredondamento de coordenadas (~1 km); tradução em linguagem simples; classificação de risco (baixo, moderado, alto, crítico); cache regional com aviso "Desatualizado" se a API cair ou passar de 10 s; atualização automática | RF01, RF02, RNF02 |
+| **Notificação de focos** | Câmera e galeria; GPS e horário automáticos; 5 categorias (`Queimada`, `Água / Esgoto`, `Lixo / Entulho`, `Indústria`, `Outros`); anonimato sempre ativo; compressão e remoção de EXIF (JPEG/PNG/WebP); foto guardada no Cloud Firestore (coleção `fotos_denuncias`); fila offline/Wi-Fi completa (texto + foto) com sincronização em segundo plano via `WorkManager`; moderação das fotos (seção 5.3) | RF03, RF04, RF05, RF06, RNF02, RNF04 |
+| **Mapa colaborativo** | Focos em mapa real do OpenStreetMap (`flutter_map`) nas coordenadas do GPS, com cache local offline, marcadores coloridos por categoria e agrupamento; posição do usuário com margem de erro; filtro por categoria e período (`RF11`); busca por bairro ou cidade (`Nominatim`); vento atual (`Open-Meteo`); validação comunitária restrita a raio de 5 km (`RF08`) com trava por sessão (`confirmacoes_sessao`), sinalização de spam (`sinalizacoes_spam`), votação "Foi resolvido" (3 votos) e expiração em 30 dias | RF07, RF08, RF09, RF11, RF13, RNF03 |
+| **Saúde e proteção** | Guia de saúde por nível de risco com análise de +6h; check-in diário de sintomas respiratórios; previsão sazonal real (Open-Meteo + comunidade); gráfico nativo de histórico diário e sintomas | RF10 |
+| **Perfil local e gamificação** | Perfil guardado só no aparelho, com nome padrão "Usuário" editável; XP e nível ganhos por denúncia, validação feita e confirmação recebida; contadores e avisos no sino do Perfil; perfil de saúde, locais favoritos e notificações de risco (seção 5.1) | Aditivo Unidade II |
+| **Dados ambientais** | Locais favoritos monitorados (Mapa/Home/Perfil); histórico diário e gráfico nativo; exportação real em `.PDF` e `.CSV` | Aditivo Unidade II |
+| **Alertas** | Alertas locais em tempo real e em segundo plano (`WorkManager`) para picos críticos e grupos sensíveis, com pedido automático de permissão no Android 13+ | RF12 |
 
 ### 4.2 Requisitos técnicos
 
@@ -43,7 +43,7 @@ Os demais públicos do estudo de caso (professores, gestores públicos e pesquis
 - Gerenciamento de estado com Riverpod.
 - Arquitetura em camadas (Presentation, Domain e Data), organizada por feature.
 - Modo claro e alto contraste para leitura sob o sol.
-- No mínimo três testes automatizados.
+- No mínimo três testes automatizados (suíte atual com 72 testes de unidade e widget, incluindo checagem de Clean Architecture).
 - Execução em Android, inclusive em aparelhos básicos com GPS.
 
 ### 4.3 Entregáveis

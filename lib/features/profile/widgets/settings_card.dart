@@ -54,15 +54,7 @@ class SettingsCard extends ConsumerWidget {
                 onChanged: (value) => _toggleNotifications(ref, value),
                 showDivider: true,
               ),
-              _SettingRow(
-                title: 'Modo Anônimo Padrão',
-                subtitle: 'Ocultar ID ao abrir a câmera',
-                value: settings.anonymousByDefault,
-                onChanged: (value) => ref
-                    .read(appSettingsProvider.notifier)
-                    .setAnonymousByDefault(value),
-                showDivider: false,
-              ),
+              const _AnonymousGuaranteeRow(),
             ],
           ),
         ),
@@ -129,6 +121,61 @@ class _SettingRow extends StatelessWidget {
             inactiveTrackColor: AppColors.surfaceBorder,
             thumbColor: WidgetStateProperty.all(Colors.white),
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AnonymousGuaranteeRow extends StatelessWidget {
+  const _AnonymousGuaranteeRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Anonimato Sempre Ativo',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMain,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Envio sem conta pessoal · EXIF e dados pessoais removidos',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.greenBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Ativo',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
+            ),
           ),
         ],
       ),

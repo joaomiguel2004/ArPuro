@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/auth/anonymous_auth_service.dart';
+import 'core/background/background_sync_worker.dart';
+import 'core/security/app_check_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'firebase_options.dart';
@@ -12,6 +14,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await AppCheckService.activateSafely();
 
   // Cache offline: denúncias criadas sem internet ficam no aparelho e são
   // enviadas sozinhas quando a conexão volta (padrão no Android; na Web
@@ -19,6 +22,8 @@ void main() async {
   FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: true,
   );
+
+  await BackgroundSyncWorker.initializeAndSchedule();
 
   runApp(const ProviderScope(child: ArPuroApp()));
 }

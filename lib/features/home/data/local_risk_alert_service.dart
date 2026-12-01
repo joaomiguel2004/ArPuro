@@ -17,6 +17,7 @@ class LocalRiskAlertService implements RiskAlertService {
   static const _cooldown = Duration(hours: 1);
   static const _lastAlertAtKey = 'risk_alert_last_sent_at';
   static const _lastAlertBandKey = 'risk_alert_last_band';
+  static const _startupPromptedKey = 'risk_alert_startup_permission_prompted';
 
   final FlutterLocalNotificationsPlugin _plugin;
   final DateTime Function() _now;
@@ -44,10 +45,45 @@ class LocalRiskAlertService implements RiskAlertService {
 
     try {
       await _plugin.initialize(settings: settings);
+      await _ensureStartupPermissionOnce();
     } on MissingPluginException {
       // Ambientes sem canal nativo (ex.: testes de widget).
     } on PlatformException {
       // Falha não crítica de inicialização de notificações.
+    }
+  }
+
+  /// No Android 13+, solicita a permissão `POST_NOTIFICATIONS` automaticamente
+  /// uma vez quando o alerta crítico já vem ativado por padrão.
+  Future<void> _ensureStartupPermissionOnce() async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_startupPromptedKey) == true) return;
+      await prefs.setBool(_startupPromptedKey, true);
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final androidPlugin = _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >();
+        await androidPlugin?.requestNotificationsPermission();
+      } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final iosPlugin = _plugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >();
+        await iosPlugin?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      }
+    } catch (_) {
+      // Falha silenciosa em ambientes sem plugin nativo.
     }
   }
 
@@ -91,8 +127,17 @@ class LocalRiskAlertService implements RiskAlertService {
   }
 
   @override
-  Future<void> notifyIfCritical(HomeAirQuality reading) async {
-    if (!shouldTriggerCriticalAlert(reading)) return;
+  Future<void> notifyIfCritical(
+    HomeAirQuality reading, {
+    bool allowHighForSensitiveGroups = false,
+  }) async {
+    final shouldTrigger = allowHighForSensitiveGroups
+        ? shouldTriggerRiskAlertForSettings(
+            reading,
+            sensitiveGroupsEnabled: true,
+          )
+        : shouldTriggerCriticalAlert(reading);
+    if (!shouldTrigger) return;
     await initialize();
 
     final preferences = await SharedPreferences.getInstance();

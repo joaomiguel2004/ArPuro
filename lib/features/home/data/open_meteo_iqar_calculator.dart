@@ -221,11 +221,14 @@ double? _averageFor(
   for (final sample in samples) {
     if (!sample.time.isAfter(start) || sample.time.isAfter(target)) continue;
     final value = select(sample);
-    if (value == null) return null;
-    values.add(value);
+    if (value != null) {
+      values.add(value);
+    }
   }
-  if (values.length != hours) return null;
-  return values.reduce((sum, value) => sum + value) / hours;
+  // Critério mínimo de representatividade horária (CONAMA: >= 2/3 das horas).
+  final minSamples = (hours * 2 / 3).ceil();
+  if (values.isEmpty || values.length < minSamples) return null;
+  return values.reduce((sum, value) => sum + value) / values.length;
 }
 
 double? _maximumRollingAverageFor(

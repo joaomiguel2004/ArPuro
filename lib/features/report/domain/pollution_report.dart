@@ -39,6 +39,15 @@ class PollutionReport {
   /// Mesmo limite das regras do Firestore (`resolutionVoteLimit`).
   static const resolutionVoteLimit = 3;
 
+  /// Quantas pessoas sinalizaram o foco como falso/spam.
+  final int spamFlags;
+
+  /// Mesmo limite das regras do Firestore (`spamFlagLimit`).
+  static const spamFlagLimit = 3;
+
+  /// Expiração automática no mapa quando passa de 30 dias (CRUD D).
+  static const maxActiveAge = Duration(days: 30);
+
   /// Quantas pessoas denunciaram a foto como imprópria.
   final int photoFlags;
   final PhotoModeration photoModeration;
@@ -46,7 +55,7 @@ class PollutionReport {
   /// Mesmo limite das regras do Firestore (`photoFlagLimit`).
   static const photoFlagLimit = 3;
 
-  /// `true` enquanto a denúncia só existe no aparelho (sem conexão).
+  /// `true` enquanto a denúncia só existe no aparelho (sem conexão/Wi-Fi).
   final bool isPendingSync;
 
   const PollutionReport({
@@ -61,6 +70,7 @@ class PollutionReport {
     this.confirmations = 1,
     this.status = ReportStatus.ativa,
     this.resolutionVotes = 0,
+    this.spamFlags = 0,
     this.photoFlags = 0,
     this.photoModeration = PhotoModeration.pendente,
     this.isPendingSync = false,
@@ -69,6 +79,13 @@ class PollutionReport {
   bool get isResolved =>
       status == ReportStatus.resolvida ||
       resolutionVotes >= resolutionVoteLimit;
+
+  bool get isSpamHidden => spamFlags >= spamFlagLimit;
+
+  bool isExpiredAt(DateTime now) => now.difference(createdAt) > maxActiveAge;
+
+  bool isVisibleOnMap(DateTime now) =>
+      !isResolved && !isSpamHidden && !isExpiredAt(now);
 
   /// A foto está oculta pela comunidade ou pelo time (as regras do Firestore
   /// também recusam a leitura nesses casos).
@@ -101,4 +118,34 @@ class NewReportInput {
     this.photoUrl,
     this.exifRemoved = false,
   });
+}
+
+/// Denúncia completa salva na fila local do aparelho até haver conexão Wi-Fi
+/// e sessão anônima válida (RNF04).
+class QueuedReportDraft {
+  final String id;
+  final ReportCategory category;
+  final DateTime createdAt;
+  final double latitude;
+  final double longitude;
+  final bool hasPhoto;
+  final bool exifRemoved;
+
+  const QueuedReportDraft({
+    required this.id,
+    required this.category,
+    required this.createdAt,
+    required this.latitude,
+    required this.longitude,
+    required this.hasPhoto,
+    required this.exifRemoved,
+  });
+
+  NewReportInput toNewReportInput() => NewReportInput(
+    category: category,
+    createdAt: createdAt,
+    latitude: latitude,
+    longitude: longitude,
+    exifRemoved: exifRemoved,
+  );
 }

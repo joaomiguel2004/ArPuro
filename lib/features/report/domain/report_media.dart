@@ -5,8 +5,13 @@ import 'dart:typed_data';
 class PreparedReportMedia {
   final Uint8List bytes;
   final bool exifRemoved;
+  final String mimeType;
 
-  const PreparedReportMedia({required this.bytes, required this.exifRemoved});
+  const PreparedReportMedia({
+    required this.bytes,
+    required this.exifRemoved,
+    this.mimeType = 'image/jpeg',
+  });
 }
 
 /// Metadados de uma foto aguardando envio ao Firestore via Wi-Fi.

@@ -3,8 +3,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/geo_distance.dart';
+import '../../favorites/presentation/favorites_providers.dart';
 import '../../report/domain/report_models.dart';
 import '../../report/presentation/report_providers.dart';
 import '../domain/map_place.dart';
@@ -26,20 +28,15 @@ class MapScreen extends ConsumerStatefulWidget {
 }
 
 class _MapScreenState extends ConsumerState<MapScreen> {
-  /// Raio usado para contar os focos perto de um bairro buscado.
   static const _placeRadiusMeters = 3000.0;
-
-  /// Acima disso a posição é tratada como aproximada (rede/IP, não GPS).
   static const _approximateAccuracyMeters = 500.0;
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   final MapController _mapController = MapController();
   ReportCategory? _selectedCategory;
+  ReportTimeRange _selectedTimeRange = ReportTimeRange.all;
   bool _mapReady = false;
-
-  /// Depois que o usuário arrasta o mapa ou escolhe um lugar, a chegada de
-  /// uma nova posição do GPS não move mais o mapa sozinha.
   bool _userMovedMap = false;
 
   bool _searching = false;
@@ -55,11 +52,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     super.dispose();
   }
 
-  List<MapReport> _filter(List<MapReport> reports) => [
-    for (final report in reports)
-      if (_selectedCategory == null || report.category == _selectedCategory)
-        report,
-  ];
+  List<MapReport> _filter(List<MapReport> reports) {
+    final maxAge = _selectedTimeRange.maxAge;
+    final now = DateTime.now();
+    return [
+      for (final report in reports)
+        if ((_selectedCategory == null || report.category == _selectedCategory) &&
+            (maxAge == null || now.difference(report.createdAt) <= maxAge))
+          report,
+    ];
+  }
 
   LatLng _latLngOf(MapCenter c) => LatLng(c.latitude, c.longitude);
 
@@ -67,7 +69,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (_mapReady) _mapController.move(point, zoom);
   }
 
-  /// Volta para o usuário e pede uma posição nova, com alta precisão.
   void _recenter() {
     _userMovedMap = false;
     setState(() {
@@ -133,6 +134,27 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _move(LatLng(place.latitude, place.longitude), 15);
   }
 
+  Future<void> _toggleFavoritePlace(MapPlace place) async {
+    final added = await ref
+        .read(favoritePlacesProvider.notifier)
+        .toggleMapPlace(place);
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+          content: Text(
+            added
+                ? '${place.name} salvo em Locais Favoritos.'
+                : '${place.name} removido dos Locais Favoritos.',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
   void _clearSearch() {
     setState(() {
       _searchController.clear();
@@ -152,7 +174,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     ReportDetailSheet.show(context, report);
   }
 
-  /// Texto do card de atenção: perto do lugar buscado ou na região do usuário.
   ({String title, String description, MapReport? fire}) _regionSummary(
     List<MapReport> reports,
   ) {
@@ -192,12 +213,18 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  /// Aviso honesto sobre a qualidade da posição exibida.
-  String? _locationNotice(MapCenter center, bool locating) {
+  String? _locationNotice(
+    MapCenter center,
+    bool locating,
+    bool isOffline,
+  ) {
+    if (isOffline) {
+      return 'Modo offline: exibindo focos salvos no aparelho.';
+    }
     if (!center.isUserLocation) {
       return locating
           ? 'Buscando sua localização...'
-          : 'Sem sua localização: mostrando o centro de Aracaju.';
+          : 'Sem localização GPS: ative o GPS ou busque seu bairro acima.';
     }
     final accuracy = center.accuracyMeters;
     if (accuracy != null && accuracy > _approximateAccuracyMeters) {
@@ -211,14 +238,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Widget build(BuildContext context) {
     final center = ref.watch(mapCenterProvider);
     final locating = ref.watch(mapUserPositionProvider).isLoading;
-    final showTiles = ref.watch(mapTilesEnabledProvider);
+    final isOffline = ref.watch(isOnlineProvider).asData?.value == false;
+    final showTiles = ref.watch(mapTilesEnabledProvider) && !isOffline;
     final visibleReports = _filter(ref.watch(mapReportsProvider));
     final summary = _regionSummary(visibleReports);
-    final notice = _locationNotice(center, locating);
+    final notice = _locationNotice(center, locating, isOffline);
     final place = _selectedPlace;
+    ref.watch(favoritePlacesProvider);
+    final favoritesNotifier = ref.read(favoritePlacesProvider.notifier);
 
-    // O GPS costuma responder depois que o mapa abre: leva o mapa até o
-    // usuário, a menos que ele já tenha arrastado o mapa ou buscado um lugar.
     ref.listen(mapCenterProvider, (previous, next) {
       if (!_userMovedMap && previous != next) {
         _move(
@@ -262,6 +290,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       controller: _searchController,
                       focusNode: _searchFocus,
                       searching: _searching,
+                      selectedPlaceFavorite: place == null
+                          ? null
+                          : favoritesNotifier.containsPlace(place),
+                      onToggleFavorite: place == null
+                          ? null
+                          : () => _toggleFavoritePlace(place),
                       onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _search(),
                       onClear: _clearSearch,
@@ -269,6 +303,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     if (_searchResults != null && _searchResults!.isNotEmpty)
                       _SearchResultsList(
                         places: _searchResults!,
+                        isFavorite: favoritesNotifier.containsPlace,
+                        onToggleFavorite: _toggleFavoritePlace,
                         onSelected: _selectPlace,
                       ),
                     if (_searchMessage != null)
@@ -276,16 +312,18 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               MapFilterChips(
                 selectedCategory: _selectedCategory,
                 onSelected: (category) =>
                     setState(() => _selectedCategory = category),
+                selectedTimeRange: _selectedTimeRange,
+                onTimeRangeSelected: (range) =>
+                    setState(() => _selectedTimeRange = range),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.only(right: 20),
-                // Mantém o último valor enquanto atualiza.
                 child: WindBadgeCard(wind: ref.watch(windProvider).valueOrNull),
               ),
             ],
@@ -299,7 +337,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (notice != null) ...[
-                _LocationNotice(text: notice, loading: locating),
+                _LocationNotice(
+                  text: notice,
+                  loading: locating && !isOffline,
+                  isOffline: isOffline,
+                ),
                 const SizedBox(height: 8),
               ],
               Row(
@@ -353,8 +395,13 @@ class _OsmAttribution extends StatelessWidget {
 class _LocationNotice extends StatelessWidget {
   final String text;
   final bool loading;
+  final bool isOffline;
 
-  const _LocationNotice({required this.text, required this.loading});
+  const _LocationNotice({
+    required this.text,
+    required this.loading,
+    this.isOffline = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -373,8 +420,8 @@ class _LocationNotice extends StatelessWidget {
                   height: 14,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(
-                  Icons.location_searching,
+              : Icon(
+                  isOffline ? Icons.cloud_off_outlined : Icons.location_searching,
                   size: 16,
                   color: AppColors.warning,
                 ),
@@ -427,9 +474,16 @@ class _RecenterButton extends StatelessWidget {
 
 class _SearchResultsList extends StatelessWidget {
   final List<MapPlace> places;
+  final bool Function(MapPlace) isFavorite;
+  final ValueChanged<MapPlace> onToggleFavorite;
   final ValueChanged<MapPlace> onSelected;
 
-  const _SearchResultsList({required this.places, required this.onSelected});
+  const _SearchResultsList({
+    required this.places,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    required this.onSelected,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +510,7 @@ class _SearchResultsList extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 10,
+                  vertical: 8,
                 ),
                 child: Row(
                   children: [
@@ -491,6 +545,21 @@ class _SearchResultsList extends StatelessWidget {
                               ),
                             ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: isFavorite(place)
+                          ? 'Remover dos favoritos'
+                          : 'Salvar nos favoritos',
+                      onPressed: () => onToggleFavorite(place),
+                      icon: Icon(
+                        isFavorite(place)
+                            ? Icons.bookmark
+                            : Icons.bookmark_border,
+                        size: 20,
+                        color: isFavorite(place)
+                            ? AppColors.primary
+                            : AppColors.textMuted,
                       ),
                     ),
                   ],
@@ -530,6 +599,8 @@ class _MapSearchBar extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool searching;
+  final bool? selectedPlaceFavorite;
+  final VoidCallback? onToggleFavorite;
   final ValueChanged<String> onChanged;
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClear;
@@ -541,6 +612,8 @@ class _MapSearchBar extends StatelessWidget {
     required this.onChanged,
     required this.onSubmitted,
     required this.onClear,
+    this.selectedPlaceFavorite,
+    this.onToggleFavorite,
   });
 
   @override
@@ -595,6 +668,23 @@ class _MapSearchBar extends StatelessWidget {
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (selectedPlaceFavorite != null &&
+                        onToggleFavorite != null)
+                      IconButton(
+                        tooltip: selectedPlaceFavorite!
+                            ? 'Remover dos favoritos'
+                            : 'Salvar local favorito',
+                        onPressed: onToggleFavorite,
+                        icon: Icon(
+                          selectedPlaceFavorite!
+                              ? Icons.bookmark
+                              : Icons.bookmark_border,
+                          size: 20,
+                          color: selectedPlaceFavorite!
+                              ? AppColors.primary
+                              : AppColors.textMuted,
+                        ),
+                      ),
                     IconButton(
                       tooltip: 'Buscar',
                       onPressed: () => onSubmitted(controller.text),

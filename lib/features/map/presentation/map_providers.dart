@@ -13,7 +13,7 @@ const osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 /// Identificação exigida pela política de uso do OpenStreetMap
 /// (https://operations.osmfoundation.org/policies/tiles/).
-const osmUserAgentPackageName = 'com.example.arpuro';
+const osmUserAgentPackageName = 'br.edu.ufs.arpuro';
 
 /// Liga o download dos tiles. Os testes desligam para rodar sem rede.
 final mapTilesEnabledProvider = Provider<bool>((ref) => true);

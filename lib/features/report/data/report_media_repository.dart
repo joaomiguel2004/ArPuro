@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
@@ -13,12 +14,7 @@ import 'local_photo_store.dart';
 typedef PhotoCompressor = Future<Uint8List> Function(Uint8List rawBytes);
 
 /// Comprime imagens, remove metadados EXIF/IPTC/comentários (RNF02) e mantém
-/// a fila offline sincronizada somente em Wi-Fi (RNF04).
-///
-/// As fotos ficam no próprio Firestore, na coleção [photoCollection], um
-/// documento por denúncia (mesmo ID). O Firebase Storage exige o plano pago
-/// (Blaze); o Firestore é gratuito dentro da cota. A foto fica fora do
-/// documento da denúncia para o mapa não baixar fotos ao listar os focos.
+/// a fila offline sincronizada somente em Wi-Fi com Cloud Firestore (RNF04).
 class FirebaseReportMediaRepository implements ReportMediaRepository {
   static const _queueKey = 'pending_photo_uploads_v1';
   static const photoCollection = 'fotos_denuncias';
@@ -36,10 +32,6 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
 
   final FirebaseFirestore? firestore;
   final LocalPhotoStore _store;
-
-  /// Serializa as alterações da fila. Sem isso, um envio em andamento
-  /// regravava a fila lida no início e apagava fotos enfileiradas nesse
-  /// meio-tempo (a foto ficava no aparelho, mas nunca era enviada).
   Future<void> _queueLock = Future.value();
   final PhotoCompressor? compress;
   final DateTime Function() _now;
@@ -55,7 +47,6 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
   CollectionReference<Map<String, dynamic>> get _photos =>
       (firestore ?? FirebaseFirestore.instance).collection(photoCollection);
 
-  /// Referência gravada em `midiaGeo.fotoUrl`: o caminho do documento da foto.
   static String photoRefFor(String reportId) => '$photoCollection/$reportId';
 
   static bool isFirestorePhotoRef(String value) =>
@@ -80,9 +71,13 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     if (hasMetadataSegments(sanitized)) {
       sanitized = stripImageMetadata(sanitized);
     }
+    final mime = detectImageMimeType(sanitized);
+    final isClean =
+        mime != null && !hasMetadataSegments(sanitized);
     return PreparedReportMedia(
       bytes: sanitized,
-      exifRemoved: !hasMetadataSegments(sanitized),
+      exifRemoved: isClean,
+      mimeType: mime ?? 'application/octet-stream',
     );
   }
 
@@ -94,21 +89,38 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     }
 
     var best = rawBytes;
+    var pluginSupported = true;
     for (final step in _compressionSteps) {
-      final result = await _compressOnce(rawBytes, step.side, step.quality);
+      final outcome = await _compressOnce(rawBytes, step.side, step.quality);
+      pluginSupported = outcome.supported;
+      if (!pluginSupported) break;
+      final result = outcome.bytes;
       if (result.isNotEmpty && result.length < best.length) best = result;
       if (best.length <= maxPhotoBytes) break;
+    }
+
+    // Fallback nativo (ex.: Web ou formato não recomprimido pelo plugin):
+    // reamostra via dart:ui para descartar EXIF e tentar caber em maxPhotoBytes.
+    if (!pluginSupported ||
+        best.length > maxPhotoBytes ||
+        !isSupportedSanitizableImage(best)) {
+      final resampled = await _resampleViaUi(best);
+      if (resampled != null &&
+          (resampled.length < best.length ||
+              !isSupportedSanitizableImage(best))) {
+        best = resampled;
+      }
     }
     return best;
   }
 
-  Future<Uint8List> _compressOnce(
+  Future<({Uint8List bytes, bool supported})> _compressOnce(
     Uint8List rawBytes,
     int side,
     int quality,
   ) async {
     try {
-      return await FlutterImageCompress.compressWithList(
+      final result = await FlutterImageCompress.compressWithList(
         rawBytes,
         minWidth: side,
         minHeight: side,
@@ -116,15 +128,39 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
         format: CompressFormat.jpeg,
         keepExif: false,
       );
+      return (bytes: result, supported: true);
     } on MissingPluginException {
-      return rawBytes;
+      return (bytes: rawBytes, supported: false);
     } on UnimplementedError {
-      return rawBytes;
+      return (bytes: rawBytes, supported: false);
     } on UnsupportedError {
-      return rawBytes;
+      return (bytes: rawBytes, supported: false);
     } on PlatformException {
-      return rawBytes;
+      return (bytes: rawBytes, supported: false);
     }
+  }
+
+  Future<Uint8List?> _resampleViaUi(Uint8List rawBytes) async {
+    for (final maxSide in const [1024, 720, 540]) {
+      try {
+        final codec = await ui.instantiateImageCodec(
+          rawBytes,
+          targetWidth: maxSide,
+        );
+        final frame = await codec.getNextFrame();
+        final data = await frame.image.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        frame.image.dispose();
+        codec.dispose();
+        if (data == null) continue;
+        final encoded = data.buffer.asUint8List();
+        if (encoded.length <= maxPhotoBytes) return encoded;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
   }
 
   @override
@@ -133,19 +169,23 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     required Uint8List bytes,
   }) async {
     final sanitized = stripImageMetadata(bytes);
+    final mime = detectImageMimeType(sanitized);
+    if (mime == null) {
+      throw StateError(
+        'Formato de imagem não suportado para remoção segura de EXIF.',
+      );
+    }
     if (sanitized.length > maxPhotoBytes) {
       throw StateError(
         'Foto com ${sanitized.length} bytes excede o limite de $maxPhotoBytes.',
       );
     }
     final doc = _photos.doc(reportId);
-    // Uma tentativa anterior pode já ter gravado a foto (as regras não
-    // permitem sobrescrever), então confere antes de gravar de novo.
     final existing = await doc.get(const GetOptions(source: Source.server));
     if (!existing.exists) {
       await doc.set({
         'dados': Blob(sanitized),
-        'tipo': 'image/jpeg',
+        'tipo': mime,
         'tamanho': sanitized.length,
       });
     }
@@ -177,7 +217,6 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     );
   }
 
-  /// Aplica [change] à fila atual, uma alteração por vez.
   Future<void> _updateQueue(
     List<PendingPhotoUpload> Function(List<PendingPhotoUpload> current)
     change,
@@ -189,8 +228,6 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
     return next;
   }
 
-  /// Fila salva mais as fotos guardadas no aparelho que ficaram fora dela
-  /// (recupera fotos perdidas pela versão anterior da sincronização).
   @override
   Future<List<PendingPhotoUpload>> loadPendingUploads() async {
     final queue = await _readQueue();
@@ -211,8 +248,7 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
       (current) => [
         ...current,
         for (final orphan in orphans)
-          if (!current.any((item) => item.reportId == orphan.reportId))
-            orphan,
+          if (!current.any((item) => item.reportId == orphan.reportId)) orphan,
       ],
     );
     return [...queue, ...orphans];
@@ -262,8 +298,13 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
         continue;
       }
 
+      if (bytes.length > maxPhotoBytes || !isSupportedSanitizableImage(bytes)) {
+        await _store.delete(item.reportId);
+        discardedIds.add(item.reportId);
+        continue;
+      }
+
       try {
-        // Sem resposta do servidor em 30 s, tenta de novo na próxima vez.
         final photoUrl = await uploadPreparedPhoto(
           reportId: item.reportId,
           bytes: bytes,
@@ -272,12 +313,11 @@ class FirebaseReportMediaRepository implements ReportMediaRepository {
         await _store.delete(item.reportId);
         uploadedIds.add(item.reportId);
       } catch (_) {
-        // Fica na fila para a próxima tentativa.
+        // Permanece na fila para a próxima tentativa (ex.: denúncia pai ainda
+        // não confirmada no servidor ou perda momentânea de conexão).
       }
     }
 
-    // Remove só o que foi enviado ou descartado: fotos enfileiradas durante
-    // o envio continuam na fila.
     final done = {...uploadedIds, ...discardedIds};
     if (done.isNotEmpty) {
       await _updateQueue(

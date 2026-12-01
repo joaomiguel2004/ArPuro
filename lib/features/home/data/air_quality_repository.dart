@@ -16,21 +16,22 @@ abstract interface class AirQualityDataSource {
 
 /// Consulta o serviço público do Open-Meteo diretamente do app.
 class OpenMeteoAirQualityDataSource implements AirQualityDataSource {
-  static const requestTimeout = Duration(seconds: 20);
+  static const requestTimeout = Duration(seconds: 10);
   static const _endpoint =
       'https://air-quality-api.open-meteo.com/v1/air-quality';
 
-  final http.Client _client;
+  final http.Client client;
 
-  const OpenMeteoAirQualityDataSource({required http.Client client})
-    : _client = client;
+  const OpenMeteoAirQualityDataSource({required this.client});
 
   @override
   Future<HomeAirQuality> fetch(HomeLocation location) async {
+    // RNF02: arredonda coordenadas para ~1 km para não expor endereço exato
+    // em requisições diretas ao serviço público de clima.
     final uri = Uri.parse(_endpoint).replace(
       queryParameters: {
-        'latitude': location.latitude.toString(),
-        'longitude': location.longitude.toString(),
+        'latitude': location.latitude.toStringAsFixed(2),
+        'longitude': location.longitude.toStringAsFixed(2),
         'hourly':
             'pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone',
         'past_days': '2',
@@ -39,7 +40,7 @@ class OpenMeteoAirQualityDataSource implements AirQualityDataSource {
         'timeformat': 'unixtime',
       },
     );
-    final response = await _client
+    final response = await client
         .get(uri, headers: const {'Accept': 'application/json'})
         .timeout(requestTimeout);
     if (response.statusCode != 200) {
@@ -73,15 +74,12 @@ class CachedAirQualityRepository implements AirQualityRepository {
   Future<HomeAirQuality> getCurrent(HomeLocation location) async {
     try {
       final reading = await _dataSource.fetch(location).timeout(requestTimeout);
-      await _cache?.save(reading);
+      await _cache?.save(reading, location: location);
       return reading;
     } catch (_) {
-      final cached = await _cache?.load();
+      final cached = await _cache?.load(currentLocation: location);
       if (cached == null) rethrow;
-      return cached.copyWith(
-        isStale: true,
-        locationLabel: 'Último índice salvo',
-      );
+      return cached.copyWith(isStale: true);
     }
   }
 }

@@ -1,20 +1,33 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class ExportButton extends StatelessWidget {
+import '../../../core/theme/app_colors.dart';
+import '../../health/presentation/health_providers.dart';
+import '../../home/presentation/home_providers.dart';
+import '../../report/presentation/report_providers.dart';
+import '../domain/regional_export_service.dart';
+import '../presentation/export_providers.dart';
+
+class ExportButton extends ConsumerWidget {
   final VoidCallback? onTap;
   const ExportButton({super.key, this.onTap});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
-      onTap: onTap ?? () {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('Exportação — em breve!'), behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), duration: const Duration(seconds: 2), backgroundColor: AppColors.darkSlate));
-      },
+      onTap: onTap ?? () => _showExportPicker(context, ref),
       child: CustomPaint(
-        painter: _DashedBorderPainter(color: const Color(0xFFCBD5E1), strokeWidth: 2, dashWidth: 8, dashSpace: 5, borderRadius: 16),
+        painter: _DashedBorderPainter(
+          color: const Color(0xFFCBD5E1),
+          strokeWidth: 2,
+          dashWidth: 8,
+          dashSpace: 5,
+          borderRadius: 16,
+        ),
         child: Container(
-          width: double.infinity, padding: const EdgeInsets.all(16),
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
           child: const Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -22,7 +35,7 @@ class ExportButton extends StatelessWidget {
               SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  'Exportar Dados Regionais (.CSV)',
+                  'Exportar Dados Regionais (.PDF / .CSV)',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
@@ -34,6 +47,159 @@ class ExportButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _showExportPicker(BuildContext context, WidgetRef ref) async {
+    final format = await showModalBottomSheet<ExportFormat>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Exportar Dados Regionais',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textMain,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Relatório anônimo com IQAr, histórico de saúde e focos ativos (RNF02).',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                leading: const Icon(
+                  Icons.picture_as_pdf_outlined,
+                  color: AppColors.danger,
+                ),
+                title: const Text(
+                  'Relatório em .PDF',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Documento pronto para leitura ou impressão'),
+                onTap: () => Navigator.of(sheetContext).pop(ExportFormat.pdf),
+              ),
+              const SizedBox(height: 6),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                leading: const Icon(
+                  Icons.table_chart_outlined,
+                  color: AppColors.primary,
+                ),
+                title: const Text(
+                  'Planilha em .CSV',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Tabela compatível com Excel e LibreOffice'),
+                onTap: () => Navigator.of(sheetContext).pop(ExportFormat.csv),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (format == null || !context.mounted) return;
+
+    final result = await ref.read(regionalExportServiceProvider).generate(
+      format: format,
+      airQuality: ref.read(homeAirQualityProvider).asData?.value,
+      reports: ref.read(reportsProvider).asData?.value ?? const [],
+      healthHistory: ref.read(healthHistoryProvider).asData?.value ?? const [],
+      now: DateTime.now(),
+    );
+    if (!context.mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          result.format == ExportFormat.pdf
+              ? 'Relatório PDF Gerado'
+              : 'Planilha CSV Gerada',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Arquivo: ${result.filename} (${result.bytes.length} bytes)',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (result.savedPath != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Salvo em: ${result.savedPath}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  result.textPreview,
+                  maxLines: 10,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: result.textPreview));
+              if (dialogContext.mounted) {
+                Navigator.of(dialogContext).pop();
+              }
+              if (context.mounted) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  const SnackBar(
+                    content: Text('Conteúdo copiado para a área de transferência.'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Copiar texto'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Fechar'),
+          ),
+        ],
       ),
     );
   }

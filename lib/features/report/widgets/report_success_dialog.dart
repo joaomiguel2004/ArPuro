@@ -11,6 +11,7 @@ class ReportSuccessDialog extends StatelessWidget {
   final int xpGained;
   final int maxXp;
   final bool leveledUp;
+  final bool isQueuedForWifi;
 
   const ReportSuccessDialog({
     super.key,
@@ -20,10 +21,14 @@ class ReportSuccessDialog extends StatelessWidget {
     required this.xpGained,
     required this.maxXp,
     this.leveledUp = false,
+    this.isQueuedForWifi = false,
   });
 
   /// Monta o modal a partir do XP real ganho, dentro do nível atual.
-  factory ReportSuccessDialog.fromGain(XpGain gain) {
+  factory ReportSuccessDialog.fromGain(
+    XpGain gain, {
+    bool isQueuedForWifi = false,
+  }) {
     final after = gain.after;
     final level = after.level;
     final currentInLevel = after.xpInLevel.clamp(0, after.xpForLevel);
@@ -37,15 +42,23 @@ class ReportSuccessDialog extends StatelessWidget {
       xpGained: gain.gained,
       maxXp: after.xpForLevel,
       leveledUp: gain.leveledUp,
+      isQueuedForWifi: isQueuedForWifi,
     );
   }
 
-  static Future<void> show(BuildContext context, {required XpGain gain}) {
+  static Future<void> show(
+    BuildContext context, {
+    required XpGain gain,
+    bool isQueuedForWifi = false,
+  }) {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
       barrierColor: const Color(0x990F172A),
-      builder: (_) => ReportSuccessDialog.fromGain(gain),
+      builder: (_) => ReportSuccessDialog.fromGain(
+        gain,
+        isQueuedForWifi: isQueuedForWifi,
+      ),
     );
   }
 
@@ -86,10 +99,12 @@ class ReportSuccessDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Sua denúncia já está visível para a comunidade de Aracaju no mapa colaborativo.',
+            Text(
+              isQueuedForWifi
+                  ? 'Sua denúncia foi salva no aparelho e será enviada para a comunidade assim que houver Wi-Fi.'
+                  : 'Sua denúncia já está visível para a comunidade da sua região no mapa colaborativo.',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 15,
                 height: 1.45,
                 fontWeight: FontWeight.w500,

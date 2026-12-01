@@ -25,33 +25,54 @@ class FriendlyHealthBanner {
 /// Traduz a faixa do ar para uma mensagem direta e amigável (sem termos
 /// técnicos como subíndice ou siglas de poluentes) no alerta da aba Saúde.
 FriendlyHealthBanner buildFriendlyHealthBanner(HomeAirQuality reading) {
-  final (title, baseDescription) = switch (reading.band) {
-    AirQualityBand.good => (
-      'Ar Limpo & Seguro',
-      'Nenhuma restrição para asmáticos e idosos nas próximas 6 horas.',
-    ),
-    AirQualityBand.moderate => (
-      'Atenção Moderada',
-      'Pessoas com asma, crianças ou idosos devem observar desconforto ao ar livre.',
-    ),
-    AirQualityBand.poor => (
-      'Cuidado ao Sair',
-      'Reduza esforços ao ar livre e mantenha seu alívio respiratório por perto.',
-    ),
-    AirQualityBand.veryPoor => (
-      'Ar Prejudicial à Saúde',
-      'Evite atividades ao ar livre e prefira permanecer em locais fechados e arejados.',
-    ),
-    AirQualityBand.severe => (
-      'Alerta Crítico de Ar',
-      'Evite sair sem necessidade, feche janelas e procure ajuda se sentir falta de ar.',
-    ),
-  };
+  final worsensSoon =
+      reading.band == AirQualityBand.good &&
+      _forecastWorsensWithin6Hours(reading);
+
+  final (title, baseDescription) = worsensSoon
+      ? (
+          'Ar Limpo Agora',
+          'O ar está bom no momento, mas a previsão indica piora nas próximas 6 horas. Planeje atividades ao ar livre.',
+        )
+      : switch (reading.band) {
+          AirQualityBand.good => (
+            'Ar Limpo & Seguro',
+            'Nenhuma restrição para asmáticos e idosos nas próximas 6 horas.',
+          ),
+          AirQualityBand.moderate => (
+            'Atenção Moderada',
+            'Pessoas com asma, crianças ou idosos devem observar desconforto ao ar livre.',
+          ),
+          AirQualityBand.poor => (
+            'Cuidado ao Sair',
+            'Reduza esforços ao ar livre e mantenha seu alívio respiratório por perto.',
+          ),
+          AirQualityBand.veryPoor => (
+            'Ar Prejudicial à Saúde',
+            'Evite atividades ao ar livre e prefira permanecer em locais fechados e arejados.',
+          ),
+          AirQualityBand.severe => (
+            'Alerta Crítico de Ar',
+            'Evite sair sem necessidade, feche janelas e procure ajuda se sentir falta de ar.',
+          ),
+        };
 
   final description = reading.isStale
       ? '$baseDescription Exibindo a última leitura salva.'
       : baseDescription;
   return FriendlyHealthBanner(title: title, description: description);
+}
+
+bool _forecastWorsensWithin6Hours(HomeAirQuality reading) {
+  final limit = reading.observedAt.add(const Duration(hours: 6));
+  for (final point in reading.forecast) {
+    if (!point.time.isAfter(reading.observedAt)) continue;
+    if (point.time.isAfter(limit)) continue;
+    if (point.band.index >= AirQualityBand.moderate.index) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Gera a lista de recomendações do dia combinando o IQAr atual, os grupos

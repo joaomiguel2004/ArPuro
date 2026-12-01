@@ -14,3 +14,12 @@ abstract class RiskAlertService {
 /// Decisão pura sobre quando um alerta local crítico deve ser emitido (RF12).
 bool shouldTriggerCriticalAlert(HomeAirQuality reading) =>
     !reading.isStale && reading.risk == RespiratoryRisk.critical;
+
+/// Permite incluir risco alto quando o usuário marcou grupos sensíveis no Perfil.
+bool shouldTriggerRiskAlertForSettings(
+  HomeAirQuality reading, {
+  bool sensitiveGroupsEnabled = false,
+}) =>
+    !reading.isStale &&
+    (reading.risk == RespiratoryRisk.critical ||
+        (sensitiveGroupsEnabled && reading.risk == RespiratoryRisk.high));

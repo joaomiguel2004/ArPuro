@@ -13,7 +13,6 @@ import 'package:arpuro/features/home/presentation/home_screen.dart';
 import 'package:arpuro/features/report/data/local_photo_store.dart';
 import 'package:arpuro/features/report/data/report_media_repository.dart';
 import 'package:arpuro/features/report/presentation/report_providers.dart';
-import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,8 +143,9 @@ void main() {
           child: MaterialApp(
             home: HomeScreen(
               openCamera: (_) async => CapturedPhoto(
-                file: XFile('fake/photo.jpg'),
-                capturedAt: DateTime(2026, 11, 30, 10, 0),
+                path: 'fake/photo.jpg',
+                readBytes: () async => rawJpeg,
+                capturedAt: DateTime.now(),
                 latitude: -10.9472,
                 longitude: -37.0731,
               ),
@@ -161,13 +161,12 @@ void main() {
       expect(find.text('Sem EXIF'), findsOneWidget);
       expect(find.textContaining('Sem Wi-Fi no momento'), findsOneWidget);
 
-      // Envia a denúncia em dados móveis: denúncia vai ao Firestore, foto fica na fila.
+      // Envia a denúncia em dados móveis: denúncia completa e foto ficam na fila local.
       await tester.ensureVisible(find.text('Enviar para a Comunidade'));
       await tester.tap(find.text('Enviar para a Comunidade'));
       await tester.pumpAndSettle();
 
-      expect(reports.created, hasLength(1));
-      expect(reports.created.single.exifRemoved, isTrue);
+      expect(reports.created, isEmpty);
       expect(mediaRepo.uploadedBytes, isEmpty);
       expect(mediaRepo.pendingBytes.keys, ['new-1']);
       expect(hasMetadataSegments(mediaRepo.pendingBytes['new-1']!), isFalse);
@@ -175,7 +174,7 @@ void main() {
       await tester.tap(find.text('Voltar ao Início'));
       await tester.pumpAndSettle();
 
-      // No mapa, abre detalhes do foco criado e verifica aviso de fila Wi-Fi.
+      // No mapa, o foco pendente já aparece localmente com aviso de fila Wi-Fi.
       await tester.tap(find.text('Mapa'));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.local_fire_department_outlined).first);
@@ -184,14 +183,20 @@ void main() {
         find.text('Foto salva no aparelho. Aguardando Wi-Fi para envio.'),
         findsOneWidget,
       );
+      expect(
+        find.text('Salva no aparelho. Será enviada quando houver Wi-Fi.'),
+        findsOneWidget,
+      );
       await tester.ensureVisible(find.text('Fechar'));
       await tester.tap(find.text('Fechar'));
       await tester.pumpAndSettle();
 
-      // Conecta ao Wi-Fi: controller dispara sincronização automática!
+      // Conecta ao Wi-Fi: controller dispara sincronização sequencial (texto + foto)!
       wifiController.add(true);
       await tester.pumpAndSettle();
 
+      expect(reports.created, hasLength(1));
+      expect(reports.created.single.exifRemoved, isTrue);
       expect(mediaRepo.pendingBytes, isEmpty);
       expect(mediaRepo.uploadedBytes.keys, ['new-1']);
       expect(reports.reports.first.photoUrl, 'fotos_denuncias/new-1');

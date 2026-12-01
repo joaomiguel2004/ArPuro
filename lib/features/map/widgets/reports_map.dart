@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart' hide Path;
 
 import '../../../core/theme/app_colors.dart';
 import '../../report/domain/report_models.dart';
+import '../../report/widgets/report_category_ui.dart';
 import '../presentation/map_providers.dart';
 
 /// Mapa real (OpenStreetMap via `flutter_map`) com os focos denunciados.

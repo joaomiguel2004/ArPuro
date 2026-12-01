@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:camera/camera.dart' show XFile;
 import 'package:arpuro/features/home/presentation/home_screen.dart';
 import 'package:arpuro/features/camera/domain/captured_photo.dart';
 import 'package:arpuro/features/report/domain/report_models.dart';
@@ -51,12 +50,12 @@ void main() {
   );
 
   testWidgets(
-    'Opens camera via FAB, receives photo, selects category, toggles anonymous, and submits',
+    'Opens camera via FAB, receives photo, selects category, verifies anonymous notice, and submits',
     (WidgetTester tester) async {
       var cameraOpenCount = 0;
       final repository = FakeReportRepository();
       final fakePhoto = CapturedPhoto(
-        file: XFile('fake/photo.jpg'),
+        path: 'fake/photo.jpg',
         capturedAt: DateTime.now(),
         latitude: -10.9472,
         longitude: -37.0731,
@@ -85,8 +84,8 @@ void main() {
       expect(find.text('Revise a foto e envie para a rede.'), findsOneWidget);
       expect(find.text('10.9472° S, 37.0731° W'), findsOneWidget);
       expect(find.text('O que você fotografou?'), findsOneWidget);
-      expect(find.text('Denúncia Anônima'), findsOneWidget);
-      expect(find.text('Sua identidade está oculta'), findsOneWidget);
+      expect(find.text('Envio 100% Anônimo'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
 
       // Refazer reopens the camera
       await tester.tap(find.text('Refazer'));
@@ -97,13 +96,6 @@ void main() {
       // Select Lixo / Entulho
       await tester.tap(find.text('Lixo / Entulho'));
       await tester.pump();
-
-      // Toggle Denúncia Anônima off
-      await tester.ensureVisible(find.byType(Switch));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
-      expect(find.text('Seu nome ficará visível na rede'), findsOneWidget);
 
       // Submit report
       await tester.ensureVisible(find.text('Enviar para a Comunidade'));

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../health/domain/breathing_status.dart';
+import '../../health/presentation/health_providers.dart';
 import '../data/settings_repository.dart';
 import '../domain/app_settings.dart';
 import '../domain/settings_repository.dart';
@@ -45,6 +48,7 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
         breathingUpdatedAt: DateTime.now(),
       ),
     );
+    unawaited(ref.read(healthHistoryProvider.notifier).recordSymptom(status));
   }
 
   Future<AppSettings> _currentSettings() async {

@@ -13,7 +13,25 @@ class _WebLocalPhotoStore implements LocalPhotoStore {
   @override
   Future<void> write(String reportId, Uint8List bytes) async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString('$_prefix$reportId', base64Encode(bytes));
+    final encoded = base64Encode(bytes);
+    try {
+      await preferences.setString('$_prefix$reportId', encoded);
+    } catch (_) {
+      // No navegador o localStorage (~5 MB) pode lotar se houver muitas fotos
+      // pendentes sem Wi-Fi; remove apenas o item mais antigo se necessário.
+      final keys = preferences
+          .getKeys()
+          .where((k) => k.startsWith(_prefix) && k != '$_prefix$reportId')
+          .toList();
+      if (keys.isNotEmpty) {
+        await preferences.remove(keys.first);
+        try {
+          await preferences.setString('$_prefix$reportId', encoded);
+        } catch (_) {
+          // Não derruba o fluxo de denúncia caso o navegador rejeite gravação.
+        }
+      }
+    }
   }
 
   @override
@@ -21,7 +39,11 @@ class _WebLocalPhotoStore implements LocalPhotoStore {
     final preferences = await SharedPreferences.getInstance();
     final encoded = preferences.getString('$_prefix$reportId');
     if (encoded == null) return null;
-    return base64Decode(encoded);
+    try {
+      return base64Decode(encoded);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

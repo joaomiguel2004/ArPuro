@@ -28,6 +28,8 @@ dependencies:
   latlong2: ^0.9.1
   flutter_map_marker_cluster: ^8.2.2
   crypto: ^3.0.8
+  firebase_app_check: ^0.3.2+10
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

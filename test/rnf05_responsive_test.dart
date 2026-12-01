@@ -1,7 +1,6 @@
 import 'package:arpuro/features/camera/domain/captured_photo.dart';
 import 'package:arpuro/features/home/presentation/home_screen.dart';
 import 'package:arpuro/features/profile/presentation/profile_screen.dart';
-import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,7 +25,7 @@ void main() {
             ),
             home: HomeScreen(
               openCamera: (_) async => CapturedPhoto(
-                file: XFile('fake/photo.jpg'),
+                path: 'fake/photo.jpg',
                 capturedAt: DateTime(2026, 11, 30, 10, 0),
                 latitude: -10.9472,
                 longitude: -37.0731,

@@ -31,7 +31,7 @@ class PhotoPreviewCard extends StatelessWidget {
       child: Stack(
         children: [
           if (photo != null)
-            Positioned.fill(child: CapturedPhotoImage(file: photo.file))
+            Positioned.fill(child: CapturedPhotoImage(path: photo.path))
           else
             const Center(
               child: Padding(
@@ -56,18 +56,20 @@ class PhotoPreviewCard extends StatelessWidget {
                   color: const Color(0xD90F172A),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.verified_user_outlined,
                       size: 13,
                       color: Color(0xFF10B981),
                     ),
-                    SizedBox(width: 5),
+                    const SizedBox(width: 5),
                     Text(
-                      'Sem EXIF',
-                      style: TextStyle(
+                      photo.origin == PhotoOrigin.gallery
+                          ? 'Sem EXIF · Galeria'
+                          : 'Sem EXIF',
+                      style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,

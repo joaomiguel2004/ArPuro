@@ -52,11 +52,11 @@ void main() {
     expect(repository.getCurrent(testLocation), throwsException);
   });
 
-  test('Timeout de 20 s cai para o cache', () async {
+  test('Timeout de 10 s cai para o cache', () async {
     await const AirQualityCache().save(fakeReading(index: 77));
     expect(
       OpenMeteoAirQualityDataSource.requestTimeout,
-      const Duration(seconds: 20),
+      const Duration(seconds: 10),
     );
     final repository = CachedAirQualityRepository(
       _HangingDataSource(),

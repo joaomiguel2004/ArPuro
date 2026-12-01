@@ -1,16 +1,24 @@
-import 'package:camera/camera.dart' show XFile;
+import 'dart:typed_data';
 
+enum PhotoOrigin { camera, gallery }
+
+/// Foto capturada para a denúncia na camada de domínio, sem acoplamento com
+/// plugins de câmera ou UI.
 class CapturedPhoto {
-  final XFile file;
+  final String path;
+  final Future<Uint8List> Function()? readBytes;
   final DateTime capturedAt;
   final double? latitude;
   final double? longitude;
+  final PhotoOrigin origin;
 
   const CapturedPhoto({
-    required this.file,
+    required this.path,
+    this.readBytes,
     required this.capturedAt,
     this.latitude,
     this.longitude,
+    this.origin = PhotoOrigin.camera,
   });
 
   bool get hasLocation => latitude != null && longitude != null;

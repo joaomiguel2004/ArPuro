@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../favorites/widgets/favorite_places_card.dart';
 import '../widgets/user_card.dart';
 import '../widgets/stats_grid.dart';
 import '../widgets/health_chips.dart';
@@ -131,6 +132,8 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 24),
                     const HealthChips(),
+                    const SizedBox(height: 24),
+                    const FavoritePlacesCard(),
                     const SizedBox(height: 24),
                     const SettingsCard(),
                     const SizedBox(height: 24),
