@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
@@ -54,7 +53,15 @@ class ReportsMap extends StatefulWidget {
 class _ReportsMapState extends State<ReportsMap> {
   late List<Marker> _markers;
   late Map<String, int> _reportCountById;
+  late Map<String, MapReport> _reportById;
   late List<CircleMarker> _plumes;
+
+  /// Um único provedor de tiles (e um único cliente HTTP) por mapa. Criar um
+  /// `NetworkTileProvider` a cada `build` abria um cliente HTTP novo a cada
+  /// reconstrução da tela, sem fechar os anteriores: as conexões acumulavam
+  /// até o carregamento dos tiles travar. O `TileLayer` descarta o provedor
+  /// quando sai da árvore, então ele é recriado se os tiles voltarem.
+  NetworkTileProvider? _tileProvider;
 
   @override
   void initState() {
@@ -65,14 +72,41 @@ class _ReportsMapState extends State<ReportsMap> {
   @override
   void didUpdateWidget(covariant ReportsMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.reports, widget.reports) ||
-        oldWidget.onMarkerTap != widget.onMarkerTap) {
-      _rebuildLayers();
+    if (!widget.showTiles) _tileProvider = null;
+    if (identical(oldWidget.reports, widget.reports)) return;
+    _reportById = {for (final report in widget.reports) report.id: report};
+    // Reagrupar os marcadores é a parte cara: só refaz quando algo que
+    // aparece no pino muda (não a cada "há 5 min" ou leitura do Firestore).
+    if (!_sameMarkers(oldWidget.reports, widget.reports)) _rebuildLayers();
+  }
+
+  static bool _sameMarkers(List<MapReport> a, List<MapReport> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.id != y.id ||
+          x.latitude != y.latitude ||
+          x.longitude != y.longitude ||
+          x.category != y.category ||
+          x.reportCount != y.reportCount ||
+          x.hasPlume != y.hasPlume) {
+        return false;
+      }
     }
+    return true;
+  }
+
+  /// Abre sempre a versão mais recente do foco, mesmo que o pino não tenha
+  /// sido recriado.
+  void _openReport(String id) {
+    final report = _reportById[id];
+    if (report != null) widget.onMarkerTap(report);
   }
 
   void _rebuildLayers() {
     final reports = widget.reports;
+    _reportById = {for (final report in reports) report.id: report};
     _reportCountById = {
       for (final report in reports) report.id: report.reportCount,
     };
@@ -87,7 +121,7 @@ class _ReportsMapState extends State<ReportsMap> {
           alignment: Alignment.topCenter,
           child: _MapPinMarker(
             report: report,
-            onTap: () => widget.onMarkerTap(report),
+            onTap: () => _openReport(report.id),
           ),
         ),
     ];
@@ -130,13 +164,16 @@ class _ReportsMapState extends State<ReportsMap> {
           TileLayer(
             urlTemplate: osmTileUrl,
             userAgentPackageName: osmUserAgentPackageName,
+            tileProvider: _tileProvider ??= NetworkTileProvider(),
             maxNativeZoom: 19,
             // Sem animação de fade: cada tile aparece pronto, sem custo extra
             // de quadro em aparelhos fracos.
             tileDisplay: const TileDisplay.instantaneous(),
             // Baixa só os tiles visíveis (o padrão busca um anel a mais).
             panBuffer: 0,
-            keepBuffer: 1,
+            // Mantém 2 anéis já decodificados: ir e voltar no mapa não baixa
+            // nem decodifica os mesmos tiles de novo.
+            keepBuffer: 2,
           ),
         if (_plumes.isNotEmpty) CircleLayer(circles: _plumes),
         if (widget.showUserLocation && widget.userAccuracyMeters != null)
@@ -185,6 +222,15 @@ class _ReportsMapState extends State<ReportsMap> {
             markerChildBehavior: true,
             showPolygon: false,
             spiderfyCluster: true,
+            // Sem a animação de abrir/fechar grupos a cada nível de zoom:
+            // ela anima todos os pinos visíveis ao mesmo tempo e engasga o
+            // movimento de pinça em aparelhos de entrada.
+            animationsOptions: const AnimationsOptions(
+              zoom: Duration.zero,
+              fitBound: Duration(milliseconds: 300),
+              centerMarker: Duration(milliseconds: 300),
+              spiderfy: Duration(milliseconds: 250),
+            ),
             padding: const EdgeInsets.all(60),
             markers: _markers,
             builder: (context, markers) =>

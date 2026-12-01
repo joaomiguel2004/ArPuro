@@ -192,9 +192,18 @@ final reportPhotoProvider = FutureProvider.autoDispose
           ref.watch(reportMediaRepositoryProvider).loadPhoto(photoRef),
     );
 
-final _liveReportsStreamProvider = StreamProvider<List<PollutionReport>>(
-  (ref) => ref.watch(reportRepositoryProvider).watchReports(),
-);
+/// Grava o cache offline só quando chega uma leitura nova do Firestore, e não
+/// a cada recálculo de [reportsProvider] (fila de Wi-Fi, metadados), que
+/// serializava todas as denúncias no aparelho repetidas vezes.
+final _liveReportsStreamProvider = StreamProvider<List<PollutionReport>>((
+  ref,
+) {
+  final cache = ref.watch(reportsCacheRepositoryProvider);
+  return ref.watch(reportRepositoryProvider).watchReports().map((reports) {
+    unawaited(cache.saveCached(reports));
+    return reports;
+  });
+});
 
 /// Denúncias disponíveis para o mapa e estatísticas: combina stream do
 /// Firestore, cache offline local e rascunhos na fila de Wi-Fi.
@@ -204,9 +213,6 @@ final reportsProvider = Provider<AsyncValue<List<PollutionReport>>>((ref) {
       ref.watch(pendingReportsProvider).asData?.value ?? const [];
 
   final live = liveAsync.asData?.value;
-  if (live != null) {
-    unawaited(ref.read(reportsCacheRepositoryProvider).saveCached(live));
-  }
 
   final cached = ref.watch(_cachedReportsFutureProvider).asData?.value;
   final base = live ?? cached;

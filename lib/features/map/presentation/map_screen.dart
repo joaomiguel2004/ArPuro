@@ -296,7 +296,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       onToggleFavorite: place == null
                           ? null
                           : () => _toggleFavoritePlace(place),
-                      onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _search(),
                       onClear: _clearSearch,
                     ),
@@ -601,7 +600,6 @@ class _MapSearchBar extends StatelessWidget {
   final bool searching;
   final bool? selectedPlaceFavorite;
   final VoidCallback? onToggleFavorite;
-  final ValueChanged<String> onChanged;
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClear;
 
@@ -609,7 +607,6 @@ class _MapSearchBar extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.searching,
-    required this.onChanged,
     required this.onSubmitted,
     required this.onClear,
     this.selectedPlaceFavorite,
@@ -618,6 +615,15 @@ class _MapSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Só a barra reage à digitação; a tela (e o mapa) não é reconstruída a
+    // cada letra.
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _buildBar(),
+    );
+  }
+
+  Widget _buildBar() {
     return Container(
       height: 52,
       decoration: BoxDecoration(
@@ -635,7 +641,6 @@ class _MapSearchBar extends StatelessWidget {
       child: TextField(
         controller: controller,
         focusNode: focusNode,
-        onChanged: onChanged,
         onSubmitted: onSubmitted,
         textInputAction: TextInputAction.search,
         style: const TextStyle(
