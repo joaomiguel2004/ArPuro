@@ -49,6 +49,7 @@ Os demais públicos do estudo de caso (professores, gestores públicos e pesquis
 - Modo claro e alto contraste para leitura sob o sol.
 - No mínimo três testes automatizados (suíte atual com 95 testes de unidade e widget, incluindo checagem de Clean Architecture e de layout em tela de 360 dp).
 - Execução em Android 8.0 (API 26) ou superior, inclusive em aparelhos básicos com GPS.
+- Código pronto para iOS 15 ou superior (seção 5.5), sem compilação nem testes no iOS.
 
 ### 4.3 Entregáveis
 
@@ -111,13 +112,29 @@ Sem detecção automática no servidor, a moderação combina três camadas grat
 | Envio de nome, e-mail, foto ou qualquer dado pessoal ao servidor | Contraria o RNF02 (LGPD) e o compromisso de anonimato. O apelido opcional fica só no aparelho. |
 | Backup ou sincronização do perfil entre aparelhos | Sem conta, não há como ligar dois aparelhos ao mesmo usuário. O perfil e o XP são perdidos ao trocar de celular ou formatar. |
 | Ranking entre usuários | Exigiria enviar nome e XP ao servidor, o que quebraria o anonimato. |
-| Versão iOS publicada | O grupo não tem Mac para compilar e assinar. O código é multiplataforma, mas os testes serão feitos só no Android. |
+| Compilação, testes e publicação no iOS | O grupo não tem Mac para compilar, assinar e testar. O código iOS é entregue configurado (seção 5.5), mas não foi executado em iPhone nem no simulador. |
 | Publicação nas lojas (Play Store / App Store) | Não é exigida pela disciplina. |
 | Medição da qualidade da água da torneira | As APIs públicas não oferecem análises da água por bairro. O app entrega um **indicador de atenção** (denúncias de esgoto + clima) e orientações, deixando claro que não substitui a análise oficial. A medição real fica para uma versão futura. |
 | Moderação manual de todas as denúncias antes da publicação | Substituída pela validação comunitária (confirmar ou votar que foi resolvido; são necessários 3 votos para resolver). Apenas as fotos passam por moderação (seção 5.3). |
 | Detecção automática de imagens impróprias no servidor | Exige Cloud Functions, disponíveis só no plano pago do Firebase (seção 5.2). |
 | Exclusão de denúncias pelo usuário | Decisão do CRUD da Unidade I: preservar o histórico e impedir que infratores apaguem registros. |
 | Sensores próprios de medição | O app usa dados públicos e notificações dos cidadãos. |
+
+### 5.5 Situação do iOS
+
+O app é multiplataforma, e o código iOS é entregue pronto para compilar num Mac:
+
+| Item | Situação |
+| :--- | :--- |
+| Firebase | App iOS registrado no projeto `arpuro-app` (bundle `com.example.arpuro`), com as opções em `lib/firebase_options.dart` e o `ios/Runner/GoogleService-Info.plist` |
+| Permissões (`Info.plist`) | Câmera, localização durante o uso e galeria de fotos, com textos em português |
+| Exportação `.PDF` / `.CSV` | Salva na pasta do app, que aparece no app Arquivos (No meu iPhone > ArPuro), graças a `UIFileSharingEnabled` |
+| Alertas de piora | Notificações locais com pedido de permissão do iOS. A checagem em segundo plano (`WorkManager`) existe só no Android; no iOS o alerta é verificado com o app aberto |
+| Fila offline | Funciona igual (dados no aparelho), mas o envio automático em segundo plano é só do Android; no iOS a fila é enviada sempre que o app está aberto com Wi-Fi |
+| App Check | Provedor `debug` em modo de desenvolvimento e `App Attest` (com DeviceCheck de reserva) na versão final |
+| Versão mínima | iOS 15.0 |
+
+**Para compilar:** num Mac com Xcode, rodar `flutter pub get` e `flutter run` com um simulador aberto. Para instalar num iPhone, é preciso configurar a assinatura (Team) no Xcode.
 
 ## 6. Restrições
 

@@ -4,7 +4,7 @@ O ArPuro utiliza o plano gratuito **Spark** do Firebase combinado com APIs abert
 
 ## O que está ativo no projeto
 
-- **Projeto Firebase:** `arpuro-app` (`lib/firebase_options.dart` e `android/app/google-services.json`).
+- **Projeto Firebase:** `arpuro-app`, com apps Android, Web e iOS registrados (`lib/firebase_options.dart`, `android/app/google-services.json` e `ios/Runner/GoogleService-Info.plist`). O iOS está configurado, mas não foi compilado por falta de Mac (`docs/escopo.md`, seção 5.5).
 - **Firebase Authentication (Anônimo):** entrada automática via `signInAnonymously()` na abertura e reautenticação automática quando o aparelho volta a ficar online (`lib/core/auth/anonymous_auth_service.dart`). Nenhum dado pessoal, e-mail ou login é solicitado.
 - **Cloud Firestore (`firestore.rules`):**
   - `denuncias_focos/{id}`: registros anônimos de poluição (`tipoPoluicao`, `dataHoraCriacao`, `midiaGeo`, `confirmacoes`, `votosResolucao`, `denunciasFoto`, `denunciasSpam`, `status`). Nunca armazena UID, nome ou apelido.

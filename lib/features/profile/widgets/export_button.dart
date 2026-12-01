@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -155,6 +156,8 @@ class ExportButton extends ConsumerWidget {
                 Text(
                   result.savedPath!.startsWith('Download/')
                       ? 'Salvo na pasta Downloads do celular.'
+                      : defaultTargetPlatform == TargetPlatform.iOS
+                      ? 'Salvo no app Arquivos, em No meu iPhone > ArPuro > arpuro_exports.'
                       : 'Salvo em: ${result.savedPath}',
                   style: const TextStyle(
                     fontSize: 12,
