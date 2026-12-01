@@ -64,6 +64,30 @@
 
 ---
 
+#### Funcionalidade 9
+* **Nome:** Atenção com a Água da Torneira
+* **Descrição:** Card na aba Saúde que indica o nível de atenção com a água de beber (Sem alertas, Atenção ou Cuidado redobrado), combinando as denúncias de `Água / Esgoto` a até 2 km, a chuva das últimas 24 horas e os dias seguidos de calor acima de 30 °C. Traz orientações de "Água segura" (filtrar ou ferver, hipoclorito, contato com córregos, cianobactérias e limpeza da caixa d'água).
+* **Necessidade do usuário que atende:** O objetivo do estudo de caso é informar o risco de respirar o ar local **ou beber a água da torneira**. Moradores perto de esgoto a céu aberto precisam saber quando redobrar o cuidado.
+* **Justificativa:** Não há API pública com análise da água por bairro. O indicador usa dados que o app já tem (denúncias da comunidade e clima) e deixa claro que não substitui a análise oficial.
+
+---
+
+#### Funcionalidade 10
+* **Nome:** Comparação entre Regiões
+* **Descrição:** Tela que coloca lado a lado o IQAr da localização atual e dos locais favoritos, em ordem do melhor para o pior ar, com a diferença em pontos entre eles.
+* **Necessidade do usuário que atende:** Ajuda o paciente com asma a escolher onde correr ou passar o dia, e o pesquisador a comparar bairros.
+* **Justificativa:** Item do aditivo da Unidade II ("Permitir comparação entre bairros ou regiões").
+
+---
+
+#### Funcionalidade 11
+* **Nome:** Painel para Gestores Públicos
+* **Descrição:** Tela pública, aberta pelo Perfil, com as estatísticas consolidadas das notificações por período: total, ativas, resolvidas, expiradas, ocultas como spam, confirmações, taxa de resolução, focos por categoria e gráfico ao longo do tempo, com exportação em `.PDF` e `.CSV`.
+* **Necessidade do usuário que atende:** Gestores de saúde e pesquisadores precisam de números prontos para planejar ações e montar relatórios para a prefeitura.
+* **Justificativa:** Item do aditivo da Unidade II ("painel consolidado para órgãos públicos") e compromisso do estudo de caso ("dados públicos e exportáveis para prefeituras").
+
+---
+
 ### 2.2 Requisitos funcionais
 
 * **RF01 — Obtenção de Localização:** O sistema deve obter a localização via GPS do dispositivo para carregar os dados de qualidade do ar da região atual.
@@ -77,18 +101,21 @@
 * **RF09 — Sinalização de Resolução e Spam:** O sistema deve permitir que usuários próximos sinalizem a resolução ("Foi resolvido") ou inexistência/spam de um ponto de poluição registrado, removendo-o do mapa ao atingir 3 votos/sinalizações distintos.
 * **RF10 — Exibição de Guias de Saúde:** O sistema deve exibir cards de recomendações de saúde, check-in diário, tendência sazonal e histórico diário adequados ao risco e ao perfil respiratório.
 * **RF11 — Filtragem de Dados:** O sistema deve permitir a filtragem de ocorrências no mapa por categoria e intervalo de tempo (`Últimas 24h`, `Última semana`, `Últimos 30 dias` ou `Todos os períodos`).
-* **RF12 — Emissão de Alertas Push/Locais:** O sistema deve disparar notificações locais (em primeiro e segundo plano via `WorkManager`) quando o índice do ar atingir risco crítico (ou elevado para grupos sensíveis).
-* **RF13 — Busca de Localidades:** O sistema deve permitir que o usuário busque no mapa por endereços ou bairros específicos além de sua localização atual e salve locais favoritos. 
+* **RF12 — Emissão de Alertas Push/Locais:** O sistema deve disparar notificações locais (em primeiro e segundo plano via `WorkManager`) quando o risco do ar atingir o nível escolhido pelo usuário (Moderado, Alto ou Crítico; padrão Alto), com no máximo um aviso a cada 6 horas para o mesmo nível.
+* **RF13 — Busca de Localidades:** O sistema deve permitir que o usuário busque no mapa por endereços ou bairros específicos além de sua localização atual e salve locais favoritos.
+* **RF14 — Atenção com a Água:** O sistema deve exibir um nível de atenção com a água da torneira a partir das denúncias de `Água / Esgoto` a até 2 km, da chuva das últimas 24 h e dos dias seguidos de calor, com orientações de proteção. Se o clima não estiver disponível, avalia só com as denúncias e avisa o usuário.
+* **RF15 — Comparação de Regiões:** O sistema deve comparar o IQAr da localização atual com o dos locais favoritos, ordenando do melhor para o pior ar.
+* **RF16 — Painel Consolidado:** O sistema deve exibir estatísticas públicas das notificações por período (24 h, 7 dias, 30 dias ou todo o histórico) e permitir exportá-las em `.PDF` e `.CSV`, salvas na pasta Downloads do Android.
 
 ---
 
 ### 2.3 Requisitos não funcionais
 
-* **RNF01 — Usabilidade:** O usuário deve conseguir consultar a qualidade do ar da sua região e o painel de semáforo na tela principal em no máximo 1 (uma) interação após abrir o app (timeout máximo de 10 s com fallback imediato em cache).
+* **RNF01 — Usabilidade:** O usuário deve conseguir consultar a qualidade do ar da sua região e o painel de semáforo na tela principal em no máximo 1 (uma) interação após abrir o app (timeout máximo de 10 s com fallback imediato em cache). O último índice vale por 30 minutos: dentro desse prazo e a até 1,5 km do ponto salvo, o app usa o cache sem nova chamada à API.
 * **RNF02 — Segurança e privacidade (LGPD):** O aplicativo remove metadados EXIF/XMP das imagens (JPEG, PNG e WebP), protege chamadas com Firebase App Check, arredonda coordenadas (~1 km) na consulta Open-Meteo e não grava UID/dados pessoais nos documentos do Firestore. (*Ressalva de arquitetura custo zero/Spark:* por não utilizar proxy em servidor pago, requisições diretas às APIs públicas Open-Meteo/OSM expõem o IP de origem do dispositivo a esses provedores.)
 * **RNF03 — Desempenho:** O carregamento inicial dos marcadores de denúncias no mapa utiliza agrupamento (`flutter_map_marker_cluster`), lazy-mount da aba e cache local para permanecer abaixo de 3 segundos em conexões convencionais.
 * **RNF04 — Conectividade:** Denúncias (dados + foto) feitas sem internet ou fora do Wi-Fi são salvas em fila persistente no aparelho e sincronizadas sequencialmente apenas quando houver Wi-Fi, inclusive em segundo plano no Android (`WorkManager`).
-* **RNF05 — Compatibilidade e Dispositivos:** O aplicativo possui layout responsivo validado em telas compactas e escalas de fonte ampliadas (`1.3x`) para Android e iOS/Web.
+* **RNF05 — Compatibilidade e Dispositivos:** O aplicativo roda no Android 8.0 (API 26) ou superior e possui layout responsivo validado em telas compactas de 360 dp e escalas de fonte ampliadas (`1.3x`), sem textos cortados nos filtros do mapa e do painel.
 * **RNF06 — Acessibilidade:** As cores do sistema "Semáforo" e dos marcadores do mapa acompanham rotulagem textual, contrastes elevados e ícones distintos para usuários daltônicos.
 
 ---
@@ -120,3 +147,8 @@ Operações de dados referente à entidade principal **Denúncia de Poluição**
 
 * **Secundárias (Podem ser desenvolvidas posteriormente):**
   * Histórico e Filtro de Ocorrências Locais
+
+* **Adicionadas pelo aditivo da Unidade II (implementadas na Sprint 4):**
+  * Atenção com a Água da Torneira
+  * Comparação entre Regiões
+  * Painel para Gestores Públicos

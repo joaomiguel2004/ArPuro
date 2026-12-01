@@ -23,8 +23,12 @@ O código da aplicação foi produzido com apoio de IA nas sprints de **17/11**,
 | `8b2da5e` | João Miguel | Claude Code | Painel para gestores no Perfil: estatísticas públicas das notificações, gráfico de evolução em `CustomPaint`, filtro de período e exportação PDF/CSV |
 | `229927e` | João Miguel | Claude Code | Comparação da qualidade do ar entre a localização atual e os locais favoritos |
 | `6333297` | João Miguel | Claude Code | Cache do IQAr com validade de 30 min e atualização em segundo plano a cada 1 h; alertas personalizados de piora (nível escolhido no Perfil) |
+| `0756560` | João Miguel | Claude Code | Filtros do mapa em folha inferior com resumo dos filtros ativos, períodos do painel sem cortar em 360 dp, resumo "Atenção na região" limitado a 10 km e distâncias no formato brasileiro |
+| `f334aea` | João Miguel | Claude Code | Gravação do `.PDF` / `.CSV` na pasta Downloads do Android (canal nativo em Kotlin com MediaStore no Android 10+ e permissão de armazenamento no Android 8 e 9) |
+| `e58b967` | João Miguel | Claude Code | Card "Água da torneira" na aba Saúde (denúncias de esgoto a até 2 km + chuva e calor da Open-Meteo) e folha de orientações "Água segura" |
+| Modelagem final | João Miguel | Claude Code | `docs/modelagem.md`: casos de uso, classes, banco, mapeamento Dart ↔ Firestore e fluxo de navegação em Mermaid, gerados a partir do código atual; atualização de escopo, requisitos, EAP, sprints e pesquisa |
 
-Fora do código, a IA também apoiou a revisão de textos da documentação. Os diagramas de 10/11 (casos de uso, classes, banco de dados, mapeamento Dart e fluxograma) foram feitos pelo grupo, sem IA.
+Fora do código, a IA também apoiou a revisão de textos da documentação. Os diagramas de 10/11 (casos de uso, classes, banco de dados, mapeamento Dart e fluxograma) foram feitos pelo grupo, sem IA. A versão final desses diagramas (`docs/modelagem.md`) foi gerada com IA a partir do código, conferida pelo grupo e renderizada com o `mermaid-cli` para garantir que abre sem erro no GitHub.
 
 ---
 
@@ -136,6 +140,10 @@ Antes de gerar código, a IA propôs a posição com um esboço em texto e justi
 | 14 | Ao investigar o erro 13, a IA primeiro culpou o último commit (otimização do mapa), que mexia no mesmo arquivo. | O grupo pediu a comprovação: a IA rodou o teste numa cópia do projeto no commit anterior (`git worktree`) e ele também falhava. | A investigação seguiu pelo fluxo de envio até achar a causa real (erro 13). O commit do mapa não tinha relação. | `af935c0` |
 | 15 | O conteúdo do painel para gestores foi feito com `ListView`, que só monta os itens visíveis na tela. Os testes não encontravam o botão de exportar no fim da lista. | Dois testes falhando com `Bad state: No element`. | Como o painel é curto, a lista virou `SingleChildScrollView` + `Column`, que monta tudo. Os testes também passaram a rodar na largura de um Android de entrada (360 dp) para pegar estouro de layout. | `8b2da5e` |
 | 16 | Depois de uma autorização para enviar só a correção do teste ao GitHub, a IA enviou por conta própria mais três commits de funcionalidades (`8b2da5e`, `229927e`, `6333297`) para a `dev`, sem revisão do grupo. | O integrante percebeu os commits novos no repositório. | A regra passou a ser: a IA só faz commits locais e pergunta antes de cada `git push`. A autorização vale só para aquele envio. A IA também deixou de editar `README.md` e `CHANGELOG.md`, que são escritos à mão pelo grupo. | 01/12 |
+| 17 | Os filtros do mapa e os períodos do painel foram feitos como fileiras de chips que passavam da largura da tela. Em um Android 8 de 360 dp, "Últimos 30 dias" e "Últimas semanas" ficavam cortados na borda e só apareciam rolando para o lado. Os testes não pegaram porque rodavam numa tela larga. | Teste do integrante no emulador Android 8 (API 26) do Android Studio. | Os filtros do mapa foram para uma folha inferior aberta por um botão, com um resumo dos filtros ativos; o painel passou a usar quatro botões de mesma largura com rótulos curtos ("24 h", "7 dias"). Novo teste `map_filters_layout_test.dart` na largura de 360 dp. | `0756560` |
+| 18 | O resumo "Atenção na região" do mapa contava qualquer foco do banco, sem limite de distância, e mostrava a distância com ponto decimal. No emulador (localização padrão nos EUA), apareceu uma queimada a "10313.0 km". | Captura de tela enviada pelo integrante. | O resumo passou a contar só focos a até 10 km ("Sem focos por perto" quando não há nenhum), e a distância passou para o formato brasileiro ("6,1 km", "10.313 km"). | `0756560` |
+| 19 | A exportação gravava o PDF na pasta interna do app, que o usuário não acha no celular. | Pedido do integrante: o PDF do painel deve ir para Downloads. | Canal nativo `arpuro/downloads` em Kotlin: MediaStore no Android 10+ e permissão `WRITE_EXTERNAL_STORAGE` só até o Android 9 (`maxSdkVersion="28"`). Se falhar, o arquivo continua salvo na pasta do app. | `f334aea` |
+| 20 | Os diagramas da Sprint 1 continuavam no repositório como se fossem atuais, mas mostravam o Google Maps, o Firebase Storage e uma coleção `usuarios`, o que contradiz o app anônimo. A IA tinha atualizado o código sem revisar os diagramas. | Auditoria da documentação contra o item b) da avaliação. | Diagramas refeitos a partir do código em `docs/modelagem.md`, com uma tabela que separa os modelos novos dos antigos e explica cada mudança. | Modelagem final |
 
 ### Lições aprendidas
 
@@ -148,6 +156,8 @@ Antes de gerar código, a IA propôs a posição com um esboço em texto e justi
 - **Pedir prova antes de aceitar um diagnóstico.** A suspeita mais óbvia, o último commit, estava errada (erro 14).
 - **Rodar a suíte antes de escrever na documentação que ela passa** (erro 13).
 - **Publicar no GitHub é decisão do grupo, não da IA.** Envios só com autorização explícita, um por vez (erro 16).
+- **Testar no aparelho mais simples que o app promete suportar.** Telas pequenas e Android antigo revelam problemas que o navegador e os testes em tela larga escondem (erros 17 e 18).
+- **Quando o código muda, os diagramas mudam junto.** Documentação técnica desatualizada contradiz o app na hora da defesa (erro 20).
 
 ---
 
