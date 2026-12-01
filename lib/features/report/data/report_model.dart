@@ -49,10 +49,9 @@ class ReportModel {
       createdAt: createdAt.toDate(),
       latitude: lat.toDouble(),
       longitude: lng.toDouble(),
-      geohash: midiaGeo['geohash'] as String? ?? encodeGeohash(
-        lat.toDouble(),
-        lng.toDouble(),
-      ),
+      geohash:
+          midiaGeo['geohash'] as String? ??
+          encodeGeohash(lat.toDouble(), lng.toDouble()),
       photoUrl: midiaGeo['fotoUrl'] as String?,
       exifRemoved: midiaGeo['semExif'] == true,
       confirmations: confirmations is int && confirmations > 0
@@ -69,9 +68,69 @@ class ReportModel {
         final int votes when votes > 0 => votes,
         _ => 0,
       },
-      status: ReportStatus.values.asNameMap()[data['status']] ??
+      spamFlags: switch (data['denunciasSpam']) {
+        final int flags when flags > 0 => flags,
+        _ => 0,
+      },
+      status:
+          ReportStatus.values.asNameMap()[data['status']] ??
           ReportStatus.ativa,
       isPendingSync: isPendingSync,
+    );
+  }
+
+  static Map<String, Object?> toCacheJson(PollutionReport report) => {
+    'id': report.id,
+    'category': report.category.name,
+    'createdAt': report.createdAt.millisecondsSinceEpoch,
+    'lat': report.latitude,
+    'lng': report.longitude,
+    'geohash': report.geohash,
+    'photoUrl': report.photoUrl,
+    'exifRemoved': report.exifRemoved,
+    'confirmations': report.confirmations,
+    'resolutionVotes': report.resolutionVotes,
+    'spamFlags': report.spamFlags,
+    'photoFlags': report.photoFlags,
+    'photoModeration': report.photoModeration.name,
+    'status': report.status.name,
+  };
+
+  static PollutionReport? fromCacheJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    final category = ReportCategory.values.asNameMap()[raw['category']];
+    final createdAtMs = raw['createdAt'];
+    final lat = raw['lat'];
+    final lng = raw['lng'];
+    if (id is! String ||
+        category == null ||
+        createdAtMs is! int ||
+        lat is! num ||
+        lng is! num) {
+      return null;
+    }
+    return PollutionReport(
+      id: id,
+      category: category,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(createdAtMs),
+      latitude: lat.toDouble(),
+      longitude: lng.toDouble(),
+      geohash:
+          raw['geohash'] as String? ??
+          encodeGeohash(lat.toDouble(), lng.toDouble()),
+      photoUrl: raw['photoUrl'] as String?,
+      exifRemoved: raw['exifRemoved'] == true,
+      confirmations: (raw['confirmations'] as int?) ?? 1,
+      resolutionVotes: (raw['resolutionVotes'] as int?) ?? 0,
+      spamFlags: (raw['spamFlags'] as int?) ?? 0,
+      photoFlags: (raw['photoFlags'] as int?) ?? 0,
+      photoModeration:
+          PhotoModeration.values.asNameMap()[raw['photoModeration']] ??
+          PhotoModeration.pendente,
+      status:
+          ReportStatus.values.asNameMap()[raw['status']] ??
+          ReportStatus.ativa,
     );
   }
 }

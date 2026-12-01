@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/anonymous_auth_service.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../camera/domain/captured_photo.dart';
 import '../../home/presentation/home_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
-import '../../profile/presentation/settings_providers.dart';
 import '../domain/pollution_report.dart';
 import '../domain/report_models.dart';
 import '../widgets/anonymous_toggle_card.dart';
@@ -37,8 +37,6 @@ class NewReportScreen extends ConsumerStatefulWidget {
 
 class _NewReportScreenState extends ConsumerState<NewReportScreen> {
   ReportCategory _selectedCategory = ReportCategory.queimada;
-  bool _manualAnonymous = true;
-  bool _didToggleAnonymous = false;
   bool _isSubmitting = false;
 
   /// GPS da foto; sem ele, a última posição conhecida da Home.
@@ -52,9 +50,13 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
     return (latitude: home.latitude, longitude: home.longitude);
   }
 
-  Future<Uint8List?> _readPhotoBytes(CapturedPhoto photo) => ref
-      .read(reportMediaRepositoryProvider)
-      .readCapturedBytes(photo.file.path, photo.file.readAsBytes);
+  Future<Uint8List?> _readPhotoBytes(CapturedPhoto photo) {
+    final reader = photo.readBytes;
+    if (reader == null) return Future.value(null);
+    return ref
+        .read(reportMediaRepositoryProvider)
+        .readCapturedBytes(photo.path, reader);
+  }
 
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
@@ -86,23 +88,64 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
         }
       }
 
-      // A denúncia é sempre anônima no Firestore: o switch não envia nome
-      // nem UID (escopo, seção 5.1).
-      final reportId = await ref
-          .read(reportRepositoryProvider)
-          .create(
-            NewReportInput(
-              category: _selectedCategory,
-              createdAt: photo?.capturedAt ?? DateTime.now(),
+      final createdAt = photo?.capturedAt ?? DateTime.now();
+      final online = ref.read(isOnlineProvider).asData?.value ?? false;
+      final wifi = ref.read(isWifiProvider).asData?.value ?? false;
+      final reportRepo = ref.read(reportRepositoryProvider);
+
+      late final String reportId;
+      var queuedForWifi = false;
+
+      if (online && wifi) {
+        final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
+        if (uid != null) {
+          try {
+            reportId = await reportRepo.create(
+              NewReportInput(
+                category: _selectedCategory,
+                createdAt: createdAt,
+                latitude: location.latitude,
+                longitude: location.longitude,
+                exifRemoved: exifRemoved,
+              ),
+              awaitServerCommit: true,
+            );
+          } catch (_) {
+            reportId = await _enqueueFullDraft(
+              reportRepo: reportRepo,
+              createdAt: createdAt,
               latitude: location.latitude,
               longitude: location.longitude,
+              hasPhoto: preparedPhotoBytes != null,
               exifRemoved: exifRemoved,
-            ),
+            );
+            queuedForWifi = true;
+          }
+        } else {
+          reportId = await _enqueueFullDraft(
+            reportRepo: reportRepo,
+            createdAt: createdAt,
+            latitude: location.latitude,
+            longitude: location.longitude,
+            hasPhoto: preparedPhotoBytes != null,
+            exifRemoved: exifRemoved,
           );
+          queuedForWifi = true;
+        }
+      } else {
+        // RNF04: fora do Wi-Fi (offline ou dados móveis), toda a denúncia
+        // aguarda Wi-Fi e sessão autenticada antes de sair do aparelho.
+        reportId = await _enqueueFullDraft(
+          reportRepo: reportRepo,
+          createdAt: createdAt,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          hasPhoto: preparedPhotoBytes != null,
+          exifRemoved: exifRemoved,
+        );
+        queuedForWifi = true;
+      }
 
-      // A foto nunca segura a tela de sucesso: vai para a fila local e o
-      // `reportMediaSyncControllerProvider` a envia em segundo plano assim
-      // que houver Wi-Fi (RNF04). Em dados móveis, espera o Wi-Fi.
       if (preparedPhotoBytes != null) {
         await ref
             .read(pendingPhotoIdsProvider.notifier)
@@ -116,7 +159,11 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
           .registerReport(reportId: reportId);
       if (!mounted) return;
 
-      await ReportSuccessDialog.show(context, gain: gain);
+      await ReportSuccessDialog.show(
+        context,
+        gain: gain,
+        isQueuedForWifi: queuedForWifi,
+      );
       if (!mounted) return;
 
       widget.onReportSubmitted?.call();
@@ -125,15 +172,35 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
     }
   }
 
+  Future<String> _enqueueFullDraft({
+    required dynamic reportRepo,
+    required DateTime createdAt,
+    required double latitude,
+    required double longitude,
+    required bool hasPhoto,
+    required bool exifRemoved,
+  }) async {
+    final draftId = ref.read(reportRepositoryProvider).allocateId();
+    await ref
+        .read(pendingReportsProvider.notifier)
+        .enqueue(
+          QueuedReportDraft(
+            id: draftId,
+            category: _selectedCategory,
+            createdAt: createdAt,
+            latitude: latitude,
+            longitude: longitude,
+            hasPhoto: hasPhoto,
+            exifRemoved: exifRemoved,
+          ),
+        );
+    return draftId;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isOffline = ref.watch(isOnlineProvider).asData?.value == false;
     final isWifi = ref.watch(isWifiProvider).asData?.value ?? true;
-    final anonymousDefault =
-        ref.watch(appSettingsProvider).asData?.value.anonymousByDefault ?? true;
-    final isAnonymous = _didToggleAnonymous
-        ? _manualAnonymous
-        : anonymousDefault;
 
     return Column(
       children: [
@@ -167,7 +234,7 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
                 if (isOffline) ...[
                   const OfflineWarningBanner(),
                   const SizedBox(height: 16),
-                ] else if (widget.photo != null && !isWifi) ...[
+                ] else if (!isWifi) ...[
                   const _WifiQueueNoticeBanner(),
                   const SizedBox(height: 16),
                 ],
@@ -182,13 +249,7 @@ class _NewReportScreenState extends ConsumerState<NewReportScreen> {
                       setState(() => _selectedCategory = category),
                 ),
                 const SizedBox(height: 20),
-                AnonymousToggleCard(
-                  isAnonymous: isAnonymous,
-                  onChanged: (value) => setState(() {
-                    _didToggleAnonymous = true;
-                    _manualAnonymous = value;
-                  }),
-                ),
+                const AnonymousNoticeCard(),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
@@ -323,7 +384,7 @@ class _WifiQueueNoticeBanner extends StatelessWidget {
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Sem Wi-Fi no momento. A foto comprimida (sem EXIF) será enviada automaticamente quando houver Wi-Fi.',
+              'Sem Wi-Fi no momento. A denúncia completa e a foto comprimida (sem EXIF) serão enviadas automaticamente quando houver Wi-Fi.',
               style: TextStyle(
                 fontSize: 12,
                 height: 1.4,

@@ -196,14 +196,17 @@ class SeasonalForecast {
     List<PollutionReport> reports, {
     required double centerLatitude,
     required double centerLongitude,
+    DateTime? now,
   }) {
     final activeMonths = {for (final item in months) item.month};
     final totalByMonth = <int, int>{};
     final firesByMonth = <int, int>{};
     var totalReports = 0;
     var totalFires = 0;
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 366));
 
     for (final report in reports) {
+      if (report.createdAt.isBefore(cutoff)) continue;
       final month = report.createdAt.toLocal().month;
       if (!activeMonths.contains(month)) continue;
       final distance = distanceBetweenMeters(

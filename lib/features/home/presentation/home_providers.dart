@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../../favorites/presentation/favorites_providers.dart';
 import '../../profile/presentation/settings_providers.dart';
 import '../data/air_quality_cache.dart';
 import '../data/air_quality_repository.dart';
@@ -21,6 +22,22 @@ final homeLocationServiceProvider = Provider<HomeLocationRepository>(
 final homeLocationProvider = FutureProvider<HomeLocation>(
   (ref) => ref.watch(homeLocationServiceProvider).getLocation(),
 );
+
+/// Posição monitorada pela Home e pelo Guia de Saúde: segue o favorito ativo
+/// quando selecionado, ou o GPS atual do aparelho por padrão.
+final monitoredLocationProvider = FutureProvider<HomeLocation>((ref) async {
+  final selected = ref.watch(selectedFavoritePlaceProvider);
+  if (selected != null) {
+    return HomeLocation(
+      latitude: selected.latitude,
+      longitude: selected.longitude,
+      isLastKnown: false,
+      positionTime: null,
+      customLabel: selected.name,
+    );
+  }
+  return ref.watch(homeLocationProvider.future);
+});
 
 final airQualityHttpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
@@ -50,7 +67,7 @@ final getCurrentAirQualityProvider = Provider<GetCurrentAirQuality>(
 );
 
 final homeAirQualityProvider = FutureProvider<HomeAirQuality>((ref) async {
-  final location = await ref.watch(homeLocationProvider.future);
+  final location = await ref.watch(monitoredLocationProvider.future);
   return ref.watch(getCurrentAirQualityProvider)(location);
 });
 

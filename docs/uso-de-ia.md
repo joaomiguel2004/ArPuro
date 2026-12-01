@@ -18,7 +18,7 @@ O código da aplicação foi produzido com apoio de IA nas sprints de **17/11**,
 | `9b27f4f` / `b9eebc5` | Rian Vinícius | Claude Code | Tela de câmera em tela cheia, captura de GPS e horário, integração da foto com a Nova Denúncia; correção do build Android |
 | `1b21cf1` | Manuel Luan | Claude Code | Modal de sucesso com XP após o envio e estado offline da Nova Denúncia |
 | Sprint 3 | João Miguel | Claude Code | Autenticação anônima na splash, perfil local com XP e nível (`shared_preferences`), cache do último índice com timeout de 10 s e correção dos testes para rodar sem rede, GPS e Firebase |
-| Sprint 4 | João Miguel | Claude Code | Mapa real com OpenStreetMap (`flutter_map`, agrupamento, localização, busca no Nominatim, vento da Open-Meteo); otimização do mapa para aparelhos de entrada; fotos no Firestore em vez do Storage; moderação das fotos com regras de segurança testadas no emulador; perfil com validações, XP e avisos |
+| Sprint 4 | Equipe / João Miguel | Claude Code & Gemini | Mapa real com OpenStreetMap (`flutter_map`, agrupamento, localização, cache offline, busca no Nominatim, filtros temporais `RF11`, vento da Open-Meteo); fotos JPEG/PNG/WebP sem EXIF no Firestore; regras anti-spam (`confirmacoes_sessao`, `sinalizacoes_spam`, `votos_resolucao`, `outros`); fila offline/Wi-Fi completa com `WorkManager` em segundo plano; `Firebase App Check`; Locais Favoritos, Histórico Diário (`CustomPaint`), exportação `.PDF` e `.CSV`, e auditoria Clean Architecture |
 
 Fora do código, a IA também apoiou a revisão de textos da documentação. Os diagramas de 10/11 (casos de uso, classes, banco de dados, mapeamento Dart e fluxograma) foram feitos pelo grupo, sem IA.
 
@@ -146,15 +146,17 @@ Pedir a causa antes da correção evitou que a IA saísse alterando arquivos ale
 | `flutter_map` | ^8.3.2 | Mapa real com os tiles do OpenStreetMap. Escolhido no lugar do `google_maps_flutter` por não exigir chave de API nem conta de faturamento (custo zero) e por funcionar igual no Android, no iOS e na web. |
 | `latlong2` | ^0.9.1 | Coordenadas e cálculo de distância usados pelo `flutter_map` (ex.: focos a até 3 km do bairro buscado). |
 | `flutter_map_marker_cluster` | ^8.2.2 | Agrupa focos próximos em um único marcador, exigido pelo aditivo e importante para o desempenho em aparelhos de entrada (RNF03). |
-| `crypto` | ^3.0.8 | SHA-256 que impede a mesma sessão de denunciar uma foto duas vezes sem gravar o UID (moderação, RNF02). |
+| `crypto` | ^3.0.8 | SHA-256 que impede a mesma sessão de denunciar foto, confirmar ou sinalizar spam duas vezes sem gravar o UID (moderação, RNF02). |
+| `firebase_app_check` | ^0.3.2+10 | Proteção do Firestore contra abusos externos fora do app oficial (`Play Integrity` / `reCAPTCHA v3`). |
+| `workmanager` | ^0.10.10 | Sincronização de denúncias e fotos aguardando Wi-Fi (RNF04) e checagem periódica de alertas de ar crítico (RF12) em segundo plano no Android. |
 | `flutter_lints` | ^6.0.0 | Regras de análise estática recomendadas pelo time do Flutter, para manter o código gerado por IA dentro de um padrão. |
 
-### Previstas para as próximas entregas
+### Substituídas por implementação nativa (zero dependências extras)
 
-| Biblioteca | Finalidade |
-| :--- | :--- |
-| `fl_chart` | Gráficos de histórico e estatísticas ambientais. |
-| `pdf` | Exportação dos dados para prefeituras. |
+| Solução adotada | Substituiu | Por que foi escolhida |
+| :--- | :---: | :--- |
+| `CustomPaint` nativo + `LocalHealthHistoryRepository` | `fl_chart` | Gráfico diário de IQAr e sintomas integrado ao tema do app sem aumentar tamanho do APK ou adicionar dependências externas. |
+| Gerador `%PDF-1.4` e `.CSV` puro em Dart (`RegionalExportGenerator`) | `pdf` | Exporta relatórios PDF válidos (`WinAnsiEncoding`) e planilhas CSV UTF-8 sem pacotes adicionais ou falhas de fonte na Web/Android. |
 
 ### Descartadas
 

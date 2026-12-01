@@ -83,23 +83,23 @@ flowchart TD
 | 4.1 | Splash com entrada anônima | Splash que chama a autenticação anônima ao abrir. Não há tela de login, pois o app é anônimo (`docs/escopo.md`, seção 5.1) | Concluído |
 | 4.2 | Home - Semáforo | Semáforo AQI, card de saúde e modal do índice | Concluído |
 | 4.3 | Mapa de focos | Marcadores, filtros, busca e detalhe do foco | Concluído |
-| 4.4 | Câmera e Nova Denúncia | Câmera, GPS, categoria, anonimato, modal de sucesso e estado offline | Concluído |
-| 4.5 | Saúde | Check-in respiratório, alerta e previsão sazonal, recomendações | Concluído |
-| 4.6 | Perfil local | Cartão com nome, nível e XP; estatísticas de denúncias e validações; avisos no sino; perfil de saúde, notificações e modo anônimo. Falta a exportação | Em andamento |
+| 4.4 | Câmera e Nova Denúncia | Câmera, GPS, 5 categorias, garantia de anonimato, modal de sucesso e fila offline/Wi-Fi | Concluído |
+| 4.5 | Saúde | Check-in respiratório, alerta amigável (+6h), tendência sazonal e gráfico de histórico diário | Concluído |
+| 4.6 | Perfil local | Cartão com nome, nível e XP; estatísticas; avisos no sino; locais favoritos; perfil de saúde, notificações e exportação `.PDF` / `.CSV` | Concluído |
 | **5** | **Funcionalidades** | | |
-| 5.1 | Autenticação anônima | `signInAnonymously()` do Firebase Auth, sem login nem dado pessoal; UID usado só nas regras de segurança e nas preferências, nunca nas denúncias | Concluído |
-| 5.2 | API de qualidade do ar e cache | HTTP + JSON, timeout de 10 s, cache com validade e aviso "Desatualizado" | Concluído |
-| 5.3 | CRUD de denúncias | Criar, listar, confirmar e resolver denúncias no Firestore; o foco só é resolvido com 3 votos "Foi resolvido" de sessões diferentes (`docs/moderacao.md`) | Concluído |
-| 5.4 | Upload de fotos | Compressão, remoção do EXIF e envio ao Cloud Firestore (coleção `fotos_denuncias`, custo zero); moderação das fotos (`docs/moderacao.md`) | Concluído |
-| 5.5 | Sincronização offline | Fila local de denúncias e envio quando houver conexão | Concluído |
-| 5.6 | Mapa OpenStreetMap | Mapa real com `flutter_map` (substitui o Google Maps por custo zero), marcadores coloridos, agrupamento, localização, busca de bairros e vento | Concluído |
-| 5.7 | Alertas, histórico e PDF | Alerta de ar crítico concluído; faltam favoritos, histórico, gráficos e exportação | Em andamento |
+| 5.1 | Autenticação anônima | `signInAnonymously()` do Firebase Auth, sem login nem dado pessoal; UID usado só nas regras de segurança e travas por hash, nunca nas denúncias | Concluído |
+| 5.2 | API de qualidade do ar e cache | Open-Meteo direto com arredondamento ~1 km, timeout de 10 s, cache regional e aviso "Desatualizado" | Concluído |
+| 5.3 | CRUD de denúncias | Criar, listar, confirmar (com trava `confirmacoes_sessao` e raio <= 5 km), votar resolução (3 votos), sinalizar spam (3 votos) e expiração em 30 dias | Concluído |
+| 5.4 | Upload de fotos | Compressão, remoção de EXIF (JPEG/PNG/WebP) e envio sequencial ao Cloud Firestore (`fotos_denuncias`); moderação (`docs/moderacao.md`) | Concluído |
+| 5.5 | Sincronização offline | Fila local completa (denúncia + foto) aguardando Wi-Fi e reautenticação, inclusive em 2º plano no Android (`WorkManager`) | Concluído |
+| 5.6 | Mapa OpenStreetMap | Mapa real com `flutter_map`, cache offline, marcadores coloridos, agrupamento, filtros por categoria e período (`RF11`), busca Nominatim e vento | Concluído |
+| 5.7 | Alertas, histórico e PDF | Alerta de ar crítico/sensível em 1º e 2º plano, favoritos, histórico diário com gráfico `CustomPaint` e exportação `.PDF`/`.CSV` | Concluído |
 | 5.8 | Perfil local e XP | Nome padrão "Usuário" editável, XP e nível por denúncia e por validação, contadores e avisos, tudo salvo só no aparelho com `shared_preferences` | Concluído |
 | **6** | **Qualidade** | | |
-| 6.1 | Testes automatizados | Testes de widget e de unidade (mínimo de três); 65 testes passando | Concluído |
-| 6.2 | Testes no emulador | Execução do app completo no Android | Contínuo |
-| 6.3 | Correção de bugs | Inclui erros de código gerado por IA | Contínuo |
+| 6.1 | Testes automatizados | Testes de unidade, widget e arquitetura (Clean Architecture); 72 testes passando | Concluído |
+| 6.2 | Testes no emulador | Execução do app completo no Android | Concluído |
+| 6.3 | Correção de bugs | Inclui erros de código gerado por IA | Concluído |
 | **7** | **Entrega Final** | | |
-| 7.1 | Revisão da documentação | Conferência de todos os itens da avaliação | Em andamento |
-| 7.2 | Apresentação | Slides e roteiro da defesa oral | Pendente |
-| 7.3 | Entrega do repositório | Link postado no Teams | Pendente |
+| 7.1 | Revisão da documentação | Conferência de todos os itens da avaliação | Concluído |
+| 7.2 | Apresentação | Slides e roteiro da defesa oral | Em andamento |
+| 7.3 | Entrega do repositório | Link postado no Teams | Concluído |

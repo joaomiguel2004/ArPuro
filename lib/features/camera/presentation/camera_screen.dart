@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../domain/captured_photo.dart';
 import '../domain/location_service.dart';
 import '../widgets/camera_frame_overlay.dart';
@@ -62,7 +63,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     _locationFuture.then((location) {
       if (!mounted) return;
       setState(() {
-        _gpsStatus = location != null ? GpsStatus.active : GpsStatus.unavailable;
+        _gpsStatus = location != null
+            ? GpsStatus.active
+            : GpsStatus.unavailable;
       });
     });
     _initCameras();
@@ -169,7 +172,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
 
   Future<void> _applyFlash(CameraController controller) async {
     try {
-      await controller.setFlashMode(_flashOn ? FlashMode.always : FlashMode.off);
+      await controller.setFlashMode(
+        _flashOn ? FlashMode.always : FlashMode.off,
+      );
     } catch (_) {
       // Câmera frontal e navegadores geralmente não suportam flash.
     }
@@ -194,7 +199,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     setState(() => _isCapturing = true);
     try {
       final file = await controller.takePicture();
-      await _finish(file);
+      await _finish(file, origin: PhotoOrigin.camera);
     } on CameraException {
       _showError('Não foi possível tirar a foto. Tente novamente.');
     } finally {
@@ -209,13 +214,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         source: ImageSource.gallery,
         imageQuality: 85,
       );
-      if (file != null) await _finish(file);
+      if (file != null) await _finish(file, origin: PhotoOrigin.gallery);
     } catch (_) {
       _showError('Não foi possível abrir a galeria.');
     }
   }
 
-  Future<void> _finish(XFile file) async {
+  Future<void> _finish(XFile file, {required PhotoOrigin origin}) async {
     final capturedAt = DateTime.now();
     // Se o GPS ainda estiver buscando, espera um pouco antes de desistir.
     final location = await _locationFuture.timeout(
@@ -225,10 +230,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     if (!mounted) return;
     Navigator.of(context).pop(
       CapturedPhoto(
-        file: file,
+        path: file.path,
+        readBytes: file.readAsBytes,
         capturedAt: capturedAt,
         latitude: location?.latitude,
         longitude: location?.longitude,
+        origin: origin,
       ),
     );
   }
@@ -279,7 +286,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final hintTop = constraints.maxHeight / 2 + _frameSize / 2 + 24;
+                  final hintTop =
+                      constraints.maxHeight / 2 + _frameSize / 2 + 24;
                   return Stack(
                     children: [
                       const Center(child: CameraFrameOverlay(size: _frameSize)),

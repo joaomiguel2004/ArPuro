@@ -1,11 +1,24 @@
 import 'dart:typed_data';
 
+/// Identifica o MIME type real pelos magic bytes (JPEG, PNG ou WebP).
+String? detectImageMimeType(Uint8List bytes) {
+  if (_isJpeg(bytes)) return 'image/jpeg';
+  if (_isPng(bytes)) return 'image/png';
+  if (_isWebp(bytes)) return 'image/webp';
+  return null;
+}
+
+/// Retorna `true` apenas para formatos que sabemos inspecionar e sanitizar.
+bool isSupportedSanitizableImage(Uint8List bytes) =>
+    detectImageMimeType(bytes) != null;
+
 /// Remove metadados identificáveis (EXIF, XMP, IPTC, comentários e chunks
-/// informativos) de imagens JPEG e PNG antes de armazená-las ou enviá-las
-/// (RNF02 — LGPD).
+/// informativos) de imagens JPEG, PNG e WebP antes de armazená-las ou
+/// enviá-las (RNF02 — LGPD).
 Uint8List stripImageMetadata(Uint8List bytes) {
   if (_isJpeg(bytes)) return _stripJpegMetadata(bytes);
   if (_isPng(bytes)) return _stripPngMetadata(bytes);
+  if (_isWebp(bytes)) return _stripWebpMetadata(bytes);
   return bytes;
 }
 
@@ -14,6 +27,7 @@ Uint8List stripImageMetadata(Uint8List bytes) {
 bool hasMetadataSegments(Uint8List bytes) {
   if (_isJpeg(bytes)) return _jpegHasMetadata(bytes);
   if (_isPng(bytes)) return _pngHasMetadata(bytes);
+  if (_isWebp(bytes)) return _webpHasMetadata(bytes);
   return false;
 }
 
@@ -29,18 +43,34 @@ bool _isPng(Uint8List bytes) {
   return true;
 }
 
+bool _isWebp(Uint8List bytes) {
+  if (bytes.length < 12) return false;
+  return bytes[0] == 0x52 && // R
+      bytes[1] == 0x49 && // I
+      bytes[2] == 0x46 && // F
+      bytes[3] == 0x46 && // F
+      bytes[8] == 0x57 && // W
+      bytes[9] == 0x45 && // E
+      bytes[10] == 0x42 && // B
+      bytes[11] == 0x50; // P
+}
+
 bool _isStandaloneMarker(int marker) =>
     marker == 0x01 ||
     marker == 0xD8 ||
     marker == 0xD9 ||
     (marker >= 0xD0 && marker <= 0xD7);
 
-bool _isMetadataJpegSegment(int marker, Uint8List bytes, int dataStart, int length) {
+bool _isMetadataJpegSegment(
+  int marker,
+  Uint8List bytes,
+  int dataStart,
+  int length,
+) {
   if (marker == 0xE1 || marker == 0xEC || marker == 0xED || marker == 0xFE) {
     return true;
   }
   if (marker >= 0xE0 && marker <= 0xEF && length >= 8) {
-    // Exif\0\0 logo após os 2 bytes de comprimento.
     final start = dataStart + 2;
     return bytes[start] == 0x45 &&
         bytes[start + 1] == 0x78 &&
@@ -74,7 +104,6 @@ Uint8List _stripJpegMetadata(Uint8List bytes) {
 
     final marker = bytes[markerPos];
     if (marker == 0xDA) {
-      // SOS inicia os dados comprimidos da imagem até o EOI; mantém intacto.
       out.add(bytes.sublist(i));
       break;
     }
@@ -185,6 +214,67 @@ bool _pngHasMetadata(Uint8List bytes) {
     if (_pngMetadataChunks.contains(chunkType)) return true;
     offset = chunkEnd;
     if (chunkType == 'IEND') break;
+  }
+  return false;
+}
+
+const _webpMetadataChunks = {'EXIF', 'XMP ', 'ICCP'};
+
+Uint8List _stripWebpMetadata(Uint8List bytes) {
+  final out = BytesBuilder(copy: false);
+  // Cabeçalho RIFF + tamanho provisório (atualizado no final) + WEBP
+  out.add(bytes.sublist(0, 12));
+
+  var offset = 12;
+  while (offset + 8 <= bytes.length) {
+    final chunkId = String.fromCharCodes(bytes.sublist(offset, offset + 4));
+    final chunkSize =
+        bytes[offset + 4] |
+        (bytes[offset + 5] << 8) |
+        (bytes[offset + 6] << 16) |
+        (bytes[offset + 7] << 24);
+    final paddedSize = chunkSize + (chunkSize.isOdd ? 1 : 0);
+    final chunkEnd = offset + 8 + paddedSize;
+    if (chunkSize < 0 || chunkEnd > bytes.length) {
+      out.add(bytes.sublist(offset));
+      break;
+    }
+
+    if (!_webpMetadataChunks.contains(chunkId)) {
+      final chunk = Uint8List.fromList(bytes.sublist(offset, chunkEnd));
+      if (chunkId == 'VP8X' && chunkSize >= 4) {
+        // Limpa bits de ICCP (0x20), EXIF (0x08) e XMP (0x04) no header VP8X.
+        chunk[8] = chunk[8] & ~0x2C;
+      }
+      out.add(chunk);
+    }
+    offset = chunkEnd;
+  }
+
+  final result = out.takeBytes();
+  final riffPayloadSize = result.length - 8;
+  result[4] = riffPayloadSize & 0xFF;
+  result[5] = (riffPayloadSize >> 8) & 0xFF;
+  result[6] = (riffPayloadSize >> 16) & 0xFF;
+  result[7] = (riffPayloadSize >> 24) & 0xFF;
+  return result;
+}
+
+bool _webpHasMetadata(Uint8List bytes) {
+  var offset = 12;
+  while (offset + 8 <= bytes.length) {
+    final chunkId = String.fromCharCodes(bytes.sublist(offset, offset + 4));
+    final chunkSize =
+        bytes[offset + 4] |
+        (bytes[offset + 5] << 8) |
+        (bytes[offset + 6] << 16) |
+        (bytes[offset + 7] << 24);
+    final paddedSize = chunkSize + (chunkSize.isOdd ? 1 : 0);
+    final chunkEnd = offset + 8 + paddedSize;
+    if (chunkSize < 0 || chunkEnd > bytes.length) break;
+
+    if (_webpMetadataChunks.contains(chunkId)) return true;
+    offset = chunkEnd;
   }
   return false;
 }

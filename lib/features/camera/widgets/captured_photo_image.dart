@@ -1,18 +1,17 @@
 import 'dart:io';
 
-import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Exibe a foto capturada tanto no mobile (arquivo) quanto na web (blob URL).
 class CapturedPhotoImage extends StatelessWidget {
-  final XFile file;
+  final String path;
   final BoxFit fit;
 
   const CapturedPhotoImage({
     super.key,
-    required this.file,
+    required this.path,
     this.fit = BoxFit.cover,
   });
 
@@ -29,8 +28,8 @@ class CapturedPhotoImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (kIsWeb) {
-      return Image.network(file.path, fit: fit, errorBuilder: _fallback);
+      return Image.network(path, fit: fit, errorBuilder: _fallback);
     }
-    return Image.file(File(file.path), fit: fit, errorBuilder: _fallback);
+    return Image.file(File(path), fit: fit, errorBuilder: _fallback);
   }
 }

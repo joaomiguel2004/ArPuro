@@ -22,6 +22,8 @@ import 'package:arpuro/features/map/domain/map_place.dart';
 import 'package:arpuro/features/map/domain/wind.dart';
 import 'package:arpuro/features/map/presentation/map_location_providers.dart';
 import 'package:arpuro/features/map/presentation/map_providers.dart';
+import 'package:arpuro/features/profile/data/export_file_saver.dart';
+import 'package:arpuro/features/profile/presentation/export_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,9 +122,13 @@ class FakeReportRepository implements ReportRepository {
   final List<PollutionReport> reports;
   final List<NewReportInput> created = [];
   final _changes = StreamController<void>.broadcast();
+  int _nextId = 0;
 
   FakeReportRepository([List<PollutionReport>? reports])
     : reports = reports ?? sampleReports();
+
+  @override
+  String allocateId() => 'new-${++_nextId}';
 
   @override
   Stream<List<PollutionReport>> watchReports() async* {
@@ -148,9 +154,14 @@ class FakeReportRepository implements ReportRepository {
   );
 
   @override
-  Future<String> create(NewReportInput input) async {
+  Future<String> create(
+    NewReportInput input, {
+    String? reportId,
+    bool awaitServerCommit = false,
+  }) async {
     created.add(input);
-    final id = 'new-${created.length}';
+    final id = reportId ?? 'new-${++_nextId}';
+    reports.removeWhere((r) => r.id == id);
     reports.insert(
       0,
       PollutionReport(
@@ -172,16 +183,22 @@ class FakeReportRepository implements ReportRepository {
   Future<void> attachPhoto({
     required String reportId,
     required String photoUrl,
+    bool awaitServerCommit = false,
   }) async => _update(
     reportId,
     (r) => r.copyWithForTest(photoUrl: photoUrl, exifRemoved: true),
   );
 
+  final List<({String reportId, String sessionUid})> confirmationsLog = [];
+
   @override
-  Future<void> confirm(String reportId) async => _update(
-    reportId,
-    (r) => r.copyWithForTest(confirmations: r.confirmations + 1),
-  );
+  Future<void> confirm(String reportId, {required String sessionUid}) async {
+    confirmationsLog.add((reportId: reportId, sessionUid: sessionUid));
+    _update(
+      reportId,
+      (r) => r.copyWithForTest(confirmations: r.confirmations + 1),
+    );
+  }
 
   final List<({String reportId, String sessionUid})> photoFlags = [];
 
@@ -220,6 +237,23 @@ class FakeReportRepository implements ReportRepository {
     (r) => r.copyWithForTest(resolutionVotes: r.resolutionVotes + times),
   );
 
+  final List<({String reportId, String sessionUid})> spamFlags = [];
+
+  @override
+  Future<void> flagSpam(String reportId, {required String sessionUid}) async {
+    spamFlags.add((reportId: reportId, sessionUid: sessionUid));
+    _update(
+      reportId,
+      (r) => r.copyWithForTest(spamFlags: r.spamFlags + 1),
+    );
+  }
+
+  /// Simula outras pessoas sinalizando o foco como falso/spam.
+  void flagSpamByOthers(String reportId, {int times = 1}) => _update(
+    reportId,
+    (r) => r.copyWithForTest(spamFlags: r.spamFlags + times),
+  );
+
   void _update(
     String reportId,
     PollutionReport Function(PollutionReport) change,
@@ -238,6 +272,7 @@ extension on PollutionReport {
     bool? exifRemoved,
     int? photoFlags,
     int? resolutionVotes,
+    int? spamFlags,
   }) => PollutionReport(
     id: id,
     category: category,
@@ -252,6 +287,7 @@ extension on PollutionReport {
     resolutionVotes: resolutionVotes ?? this.resolutionVotes,
     photoFlags: photoFlags ?? this.photoFlags,
     photoModeration: photoModeration,
+    spamFlags: spamFlags ?? this.spamFlags,
   );
 }
 
@@ -425,9 +461,23 @@ Widget testApp(
       placeSearchDataSourceProvider.overrideWithValue(
         placeSearch ?? FakePlaceSearch(),
       ),
+      exportFileSaverProvider.overrideWithValue(FakeExportFileSaver()),
     ],
     child: wrapInMaterialApp ? MaterialApp(home: child) : child,
   );
+}
+
+class FakeExportFileSaver implements ExportFileSaver {
+  final Map<String, Uint8List> saved = {};
+
+  @override
+  Future<String?> saveFile({
+    required String filename,
+    required Uint8List bytes,
+  }) async {
+    saved[filename] = bytes;
+    return '/memory/$filename';
+  }
 }
 
 /// Vento fixo: 12 km/h vindo de nordeste.

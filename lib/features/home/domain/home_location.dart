@@ -4,6 +4,7 @@ class HomeLocation {
   final bool isLastKnown;
   final DateTime? positionTime;
   final bool permissionPermanentlyDenied;
+  final String? customLabel;
 
   const HomeLocation({
     required this.latitude,
@@ -11,6 +12,7 @@ class HomeLocation {
     required this.isLastKnown,
     required this.positionTime,
     this.permissionPermanentlyDenied = false,
+    this.customLabel,
   });
 
   HomeLocation withPermissionPermanentlyDenied() => HomeLocation(
@@ -19,10 +21,12 @@ class HomeLocation {
     isLastKnown: isLastKnown,
     positionTime: positionTime,
     permissionPermanentlyDenied: true,
+    customLabel: customLabel,
   );
 
   String get label =>
-      isLastKnown ? 'Última localização conhecida' : 'Localização atual';
+      customLabel ??
+      (isLastKnown ? 'Última localização conhecida' : 'Localização atual');
 }
 
 class NoHomeLocationException implements Exception {

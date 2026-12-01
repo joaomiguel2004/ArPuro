@@ -13,9 +13,24 @@ service cloud.firestore {
       allow create: if request.auth != null
         && isValidNewReport(request.resource.data);
       allow update: if request.auth != null
-        && (isConfirmation() || isResolutionVote(denunciaId)
-            || isPhotoAttachment(denunciaId) || isPhotoFlag(denunciaId));
+        && (isConfirmation(denunciaId)
+            || isResolutionVote(denunciaId)
+            || isPhotoAttachment(denunciaId)
+            || isPhotoFlag(denunciaId)
+            || isSpamFlag(denunciaId));
       allow delete: if false;
+
+      // "Eu também vi isso": cada sessão anônima confirma uma vez
+      // (mesmo hash SHA-256 sem revelar o UID).
+      match /confirmacoes_sessao/{confirmacaoId} {
+        allow read: if false;
+        allow create: if request.auth != null
+          && confirmacaoId == sessionHashFor(denunciaId)
+          && request.resource.data.keys().size() == 0
+          && getAfter(reportPath(denunciaId)).data.confirmacoes
+             == get(reportPath(denunciaId)).data.confirmacoes + 1;
+        allow update, delete: if false;
+      }
 
       // Moderação da foto (docs/moderacao.md). Cada sessão anônima denuncia
       // a foto uma vez: o ID do registro é o SHA-256 de "uid/denúncia", que
@@ -28,6 +43,18 @@ service cloud.firestore {
           && request.resource.data.keys().size() == 0
           && getAfter(reportPath(denunciaId)).data.get('denunciasFoto', 0)
              == get(reportPath(denunciaId)).data.get('denunciasFoto', 0) + 1;
+        allow update, delete: if false;
+      }
+
+      // Sinalização de foco falso / spam (CRUD D): com 3 sinalizações de
+      // sessões diferentes o foco sai do mapa.
+      match /sinalizacoes_spam/{spamId} {
+        allow read: if false;
+        allow create: if request.auth != null
+          && spamId == sessionHashFor(denunciaId)
+          && request.resource.data.keys().size() == 0
+          && getAfter(reportPath(denunciaId)).data.get('denunciasSpam', 0)
+             == get(reportPath(denunciaId)).data.get('denunciasSpam', 0) + 1;
         allow update, delete: if false;
       }
 
@@ -60,7 +87,7 @@ service cloud.firestore {
         && request.resource.data.dados.size() > 0
         && request.resource.data.dados.size() <= 700 * 1024
         && request.resource.data.tamanho == request.resource.data.dados.size()
-        && request.resource.data.tipo == 'image/jpeg'
+        && request.resource.data.tipo in ['image/jpeg', 'image/png', 'image/webp']
         && exists(/databases/$(database)/documents/denuncias_focos/$(fotoId));
       allow update, delete: if false;
     }
@@ -91,6 +118,11 @@ service cloud.firestore {
       return 3;
     }
 
+    // Quantas sinalizações de spam/foco falso ocultam o marcador do mapa.
+    function spamFlagLimit() {
+      return 3;
+    }
+
     function sessionHashFor(denunciaId) {
       return hashing.sha256(request.auth.uid + '/' + denunciaId)
         .toHexString().lower();
@@ -117,7 +149,7 @@ service cloud.firestore {
       return data.keys().hasOnly(fields)
         && data.keys().hasAll(fields)
         && data.tipoPoluicao in ['queimada', 'aguaEsgoto', 'lixoEntulho',
-                                 'industria']
+                                 'industria', 'outros']
         && data.dataHoraCriacao is timestamp
         // Pode ter sido criada offline (no passado), mas não no futuro.
         && data.dataHoraCriacao <= request.time + duration.value(5, 'm')
@@ -139,11 +171,28 @@ service cloud.firestore {
             || midia.fotoUrl is string);
     }
 
-    // "Eu também vi isso": só soma 1 em confirmacoes.
-    function isConfirmation() {
+    // "Eu também vi isso": soma 1 em confirmacoes e trava repetição por sessão.
+    function isConfirmation(denunciaId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let confPath = /databases/$(database)/documents/denuncias_focos/$(denunciaId)/confirmacoes_sessao/$(sessionHashFor(denunciaId));
       return changed.hasOnly(['confirmacoes'])
-        && request.resource.data.confirmacoes == resource.data.confirmacoes + 1;
+        && resource.data.status == 'ativa'
+        && request.resource.data.confirmacoes == resource.data.confirmacoes + 1
+        && !exists(confPath)
+        && existsAfter(confPath);
+    }
+
+    // "Foco falso / spam": +1 em denunciasSpam por sessão anônima única.
+    function isSpamFlag(denunciaId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let spamPath = /databases/$(database)/documents/denuncias_focos/$(denunciaId)/sinalizacoes_spam/$(sessionHashFor(denunciaId));
+      return changed.hasOnly(['denunciasSpam'])
+        && request.resource.data.denunciasSpam
+           == resource.data.get('denunciasSpam', 0) + 1
+        && resource.data.status == 'ativa'
+        && resource.data.get('denunciasSpam', 0) < spamFlagLimit()
+        && !exists(spamPath)
+        && existsAfter(spamPath);
     }
 
     // "Foi resolvido": +1 em votosResolucao, só enquanto o foco está ativo

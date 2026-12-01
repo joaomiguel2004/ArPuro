@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:camera/camera.dart' show XFile;
 import 'package:arpuro/features/camera/domain/captured_photo.dart';
 import 'package:arpuro/features/camera/domain/location_service.dart';
 import 'package:arpuro/features/camera/presentation/camera_screen.dart';
@@ -19,7 +18,7 @@ void main() {
   group('CapturedPhoto', () {
     test('formats southern/western coordinates', () {
       final photo = CapturedPhoto(
-        file: XFile('x.jpg'),
+        path: 'x.jpg',
         capturedAt: DateTime(2026, 11, 17, 9, 32),
         latitude: -10.94721,
         longitude: -37.07309,
@@ -29,7 +28,7 @@ void main() {
 
     test('formats northern/eastern coordinates', () {
       final photo = CapturedPhoto(
-        file: XFile('x.jpg'),
+        path: 'x.jpg',
         capturedAt: DateTime(2026, 11, 17, 9, 32),
         latitude: 48.8566,
         longitude: 2.3522,
@@ -39,7 +38,7 @@ void main() {
 
     test('handles missing location', () {
       final photo = CapturedPhoto(
-        file: XFile('x.jpg'),
+        path: 'x.jpg',
         capturedAt: DateTime(2026, 11, 17, 9, 32),
       );
       expect(photo.hasLocation, isFalse);
@@ -48,7 +47,7 @@ void main() {
 
     test('time label marks recent photos as "Agora"', () {
       final photo = CapturedPhoto(
-        file: XFile('x.jpg'),
+        path: 'x.jpg',
         capturedAt: DateTime(2026, 11, 17, 9, 32),
       );
       expect(photo.timeLabel(DateTime(2026, 11, 17, 9, 33)), '09:32 (Agora)');
@@ -62,9 +61,10 @@ void main() {
         const ProviderScope(
           child: MaterialApp(
             home: CameraScreen(
-              locationService: _FakeLocationService(
-                (latitude: -10.9472, longitude: -37.0731),
-              ),
+              locationService: _FakeLocationService((
+                latitude: -10.9472,
+                longitude: -37.0731,
+              )),
             ),
           ),
         ),

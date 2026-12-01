@@ -8,6 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../camera/domain/captured_photo.dart';
 import '../../camera/presentation/camera_screen.dart';
+import '../../favorites/domain/favorite_place.dart';
+import '../../favorites/presentation/favorites_providers.dart';
+import '../../health/presentation/health_providers.dart';
 import '../../health/presentation/health_screen.dart';
 import '../../index_info/presentation/index_info_screen.dart';
 import '../../map/presentation/map_screen.dart';
@@ -49,6 +52,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(ref.read(riskAlertServiceProvider).initialize());
     _refreshTimer = Timer.periodic(const Duration(minutes: 15), (_) {
       if (mounted) unawaited(_refreshAirQuality());
     });
@@ -99,6 +103,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _refreshAirQuality() async {
     ref.invalidate(homeLocationProvider);
+    ref.invalidate(monitoredLocationProvider);
     try {
       await ref.refresh(homeAirQualityProvider.future).then<void>((_) {});
     } catch (_) {
@@ -186,11 +191,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.watch(reportMediaSyncControllerProvider);
     // Avisos e XP das confirmações recebidas pelas suas denúncias.
     ref.watch(reportActivityTrackerProvider);
+    // Persiste o histórico diário de IQAr no aparelho para os gráficos de Saúde.
+    ref.watch(healthHistoryRecorderProvider);
     // Começa a ouvir as denúncias já na abertura, para o mapa abrir com os
     // marcadores prontos. `listen` não reconstrói a Home a cada mudança.
     ref.listen(reportsProvider, (_, _) {});
     final airQualityState = ref.watch(homeAirQualityProvider);
     final reading = airQualityState.asData?.value;
+    final favorites =
+        ref.watch(favoritePlacesProvider).asData?.value ?? const [];
+    final selectedFavorite = ref.watch(selectedFavoritePlaceProvider);
     final notificationsEnabled =
         ref.watch(appSettingsProvider).asData?.value.notificationsEnabled ??
         true;
@@ -200,7 +210,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         !reading.isStale &&
         reading.risk == RespiratoryRisk.critical &&
         _dismissedAlertIndex != reading.index;
-    final locationState = ref.watch(homeLocationProvider);
+    final locationState = ref.watch(monitoredLocationProvider);
     final locationLabel = locationState.when(
       data: (location) => location.label,
       loading: () => 'Buscando localização',
@@ -253,6 +263,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                           child: Column(
                             children: [
+                              if (favorites.isNotEmpty)
+                                _FavoritePlacesBar(
+                                  favorites: favorites,
+                                  selected: selectedFavorite,
+                                  onSelect: (place) =>
+                                      ref
+                                              .read(
+                                                selectedFavoritePlaceProvider
+                                                    .notifier,
+                                              )
+                                              .state =
+                                          place,
+                                ),
                               if (locationPermissionNeedsSettings) ...[
                                 Container(
                                   margin: const EdgeInsets.only(bottom: 12),
@@ -427,6 +450,96 @@ class _CriticalAlertBanner extends StatelessWidget {
             tooltip: 'Dispensar alerta',
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FavoritePlacesBar extends StatelessWidget {
+  final List<FavoritePlace> favorites;
+  final FavoritePlace? selected;
+  final ValueChanged<FavoritePlace?> onSelect;
+
+  const _FavoritePlacesBar({
+    required this.favorites,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 38,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _FavoriteChip(
+            label: 'GPS atual',
+            icon: Icons.my_location_rounded,
+            active: selected == null,
+            onTap: () => onSelect(null),
+          ),
+          for (final place in favorites) ...[
+            const SizedBox(width: 8),
+            _FavoriteChip(
+              label: place.name,
+              icon: Icons.bookmark_rounded,
+              active: selected?.id == place.id,
+              onTap: () => onSelect(place),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FavoriteChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _FavoriteChip({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? AppColors.textMain : AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active ? AppColors.textMain : AppColors.surfaceBorder,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: active ? Colors.white : AppColors.primary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: active ? Colors.white : AppColors.textMain,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

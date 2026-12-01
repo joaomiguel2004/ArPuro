@@ -8,6 +8,7 @@ import '../../profile/domain/app_settings.dart';
 import '../../profile/presentation/settings_providers.dart';
 import '../domain/health_guidance.dart';
 import '../widgets/breathing_checkin_card.dart';
+import '../widgets/health_history_chart_card.dart';
 import '../widgets/seasonal_alert_card.dart';
 import '../widgets/seasonal_forecast_sheet.dart';
 import 'health_providers.dart';
@@ -21,6 +22,8 @@ class HealthScreen extends ConsumerWidget {
     final reading = airQualityState.asData?.value;
     final seasonalSummary =
         ref.watch(seasonalForecastProvider).asData?.value.toCardSummary();
+    final historyEntries =
+        ref.watch(healthHistoryProvider).asData?.value ?? const [];
     final settings =
         ref.watch(appSettingsProvider).asData?.value ?? const AppSettings();
     final recommendations = reading == null
@@ -80,6 +83,8 @@ class HealthScreen extends ConsumerWidget {
                   onTrendTap: () => SeasonalForecastSheet.show(context),
                   summary: seasonalSummary,
                 ),
+                const SizedBox(height: 16),
+                HealthHistoryChartCard(entries: historyEntries),
                 const SizedBox(height: 24),
                 const Text(
                   'Recomendações do Dia',

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/auth/anonymous_auth_service.dart';
+import '../../../core/background/background_sync_worker.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/utils/geo_distance.dart';
 import '../../home/presentation/home_providers.dart';
@@ -26,6 +26,18 @@ final reportMediaRepositoryProvider = Provider<ReportMediaRepository>(
 
 final confirmedReportsRepositoryProvider = Provider<ConfirmedReportsRepository>(
   (ref) => const LocalConfirmedReportsRepository(),
+);
+
+final reportActionsRepositoryProvider = Provider<ReportActionsRepository>(
+  (ref) => const LocalReportActionsRepository(),
+);
+
+final pendingReportsRepositoryProvider = Provider<PendingReportsRepository>(
+  (ref) => LocalPendingReportsRepository(),
+);
+
+final reportsCacheRepositoryProvider = Provider<ReportsCacheRepository>(
+  (ref) => const LocalReportsCacheRepository(),
 );
 
 final pendingPhotoIdsProvider =
@@ -52,6 +64,7 @@ class PendingPhotoIdsNotifier extends AsyncNotifier<Set<String>> {
         .enqueuePendingPhoto(reportId: reportId, bytes: bytes);
     final current = state.asData?.value ?? <String>{};
     state = AsyncData({...current, reportId});
+    await BackgroundSyncWorker.scheduleImmediateWifiSync();
   }
 
   Future<void> syncNow() async {
@@ -66,8 +79,11 @@ class PendingPhotoIdsNotifier extends AsyncNotifier<Set<String>> {
           final wifi = ref.read(isWifiProvider).asData?.value ?? false;
           return online && wifi;
         },
-        onUploaded: (reportId, photoUrl) =>
-            reportRepo.attachPhoto(reportId: reportId, photoUrl: photoUrl),
+        onUploaded: (reportId, photoUrl) => reportRepo.attachPhoto(
+          reportId: reportId,
+          photoUrl: photoUrl,
+          awaitServerCommit: true,
+        ),
       );
       final remaining = await mediaRepo.loadPendingUploads();
       state = AsyncData({for (final item in remaining) item.reportId});
@@ -77,15 +93,94 @@ class PendingPhotoIdsNotifier extends AsyncNotifier<Set<String>> {
   }
 }
 
-/// Observa conectividade Wi-Fi e dispara o envio de fotos pendentes (RNF04).
+/// Fila de denúncias completas (texto + coordenadas + foto associada)
+/// aguardando Wi-Fi e sessão anônima no Firebase para subir sem corrida (RNF04).
+class PendingReportsNotifier extends AsyncNotifier<List<QueuedReportDraft>> {
+  bool _isSyncing = false;
+
+  @override
+  Future<List<QueuedReportDraft>> build() =>
+      ref.watch(pendingReportsRepositoryProvider).loadPending();
+
+  Future<void> enqueue(QueuedReportDraft draft) async {
+    await ref.read(pendingReportsRepositoryProvider).enqueue(draft);
+    final current = state.asData?.value ?? await future;
+    state = AsyncData([
+      for (final item in current)
+        if (item.id != draft.id) item,
+      draft,
+    ]);
+    await BackgroundSyncWorker.scheduleImmediateWifiSync();
+  }
+
+  Future<void> syncNow() async {
+    if (_isSyncing) return;
+    _isSyncing = true;
+    try {
+      final pendingRepo = ref.read(pendingReportsRepositoryProvider);
+      final drafts = await pendingRepo.loadPending();
+      if (drafts.isEmpty) return;
+
+      final online = ref.read(isOnlineProvider).asData?.value ?? false;
+      final wifi = ref.read(isWifiProvider).asData?.value ?? false;
+      if (!online || !wifi) return;
+
+      // Garante autenticação anônima antes de enviar qualquer item offline,
+      // evitando PERMISSION_DENIED caso o app tenha sido aberto sem internet.
+      final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
+      if (uid == null) return;
+
+      final reportRepo = ref.read(reportRepositoryProvider);
+      for (final draft in drafts) {
+        final stillOnline = ref.read(isOnlineProvider).asData?.value ?? false;
+        final stillWifi = ref.read(isWifiProvider).asData?.value ?? false;
+        if (!stillOnline || !stillWifi) break;
+
+        try {
+          await reportRepo.create(
+            draft.toNewReportInput(),
+            reportId: draft.id,
+            awaitServerCommit: true,
+          );
+          await pendingRepo.remove(draft.id);
+        } catch (_) {
+          // Mantém o rascunho na fila local para a próxima janela de Wi-Fi.
+        }
+      }
+
+      state = AsyncData(await pendingRepo.loadPending());
+      // Só depois que as denúncias pais existem no servidor dispara as fotos.
+      await ref.read(pendingPhotoIdsProvider.notifier).syncNow();
+    } finally {
+      _isSyncing = false;
+    }
+  }
+}
+
+final pendingReportsProvider =
+    AsyncNotifierProvider<PendingReportsNotifier, List<QueuedReportDraft>>(
+      PendingReportsNotifier.new,
+    );
+
+/// Observa conectividade + Wi-Fi: reautentica sessão anônima se o app abriu
+/// offline e sincroniza primeiro os textos pendentes e depois as fotos (RNF04).
 final reportMediaSyncControllerProvider = Provider<void>((ref) {
   final online = ref.watch(isOnlineProvider).asData?.value ?? false;
   final wifi = ref.watch(isWifiProvider).asData?.value ?? false;
-  final pending =
+  final pendingDrafts =
+      ref.watch(pendingReportsProvider).asData?.value ?? const [];
+  final pendingPhotos =
       ref.watch(pendingPhotoIdsProvider).asData?.value ?? const <String>{};
 
-  if (online && wifi && pending.isNotEmpty) {
-    unawaited(ref.read(pendingPhotoIdsProvider.notifier).syncNow());
+  if (online) {
+    unawaited(ref.read(anonymousAuthServiceProvider).ensureSignedIn());
+  }
+  if (online && wifi) {
+    if (pendingDrafts.isNotEmpty) {
+      unawaited(ref.read(pendingReportsProvider.notifier).syncNow());
+    } else if (pendingPhotos.isNotEmpty) {
+      unawaited(ref.read(pendingPhotoIdsProvider.notifier).syncNow());
+    }
   }
 });
 
@@ -97,17 +192,60 @@ final reportPhotoProvider = FutureProvider.autoDispose
           ref.watch(reportMediaRepositoryProvider).loadPhoto(photoRef),
     );
 
-final reportsProvider = StreamProvider<List<PollutionReport>>(
-  (ref) => ref.watch(reportRepositoryProvider).watchReports(),
+/// Grava o cache offline só quando chega uma leitura nova do Firestore, e não
+/// a cada recálculo de [reportsProvider] (fila de Wi-Fi, metadados), que
+/// serializava todas as denúncias no aparelho repetidas vezes.
+final _liveReportsStreamProvider = StreamProvider<List<PollutionReport>>((
+  ref,
+) {
+  final cache = ref.watch(reportsCacheRepositoryProvider);
+  return ref.watch(reportRepositoryProvider).watchReports().map((reports) {
+    unawaited(cache.saveCached(reports));
+    return reports;
+  });
+});
+
+/// Denúncias disponíveis para o mapa e estatísticas: combina stream do
+/// Firestore, cache offline local e rascunhos na fila de Wi-Fi.
+final reportsProvider = Provider<AsyncValue<List<PollutionReport>>>((ref) {
+  final liveAsync = ref.watch(_liveReportsStreamProvider);
+  final pendingDrafts =
+      ref.watch(pendingReportsProvider).asData?.value ?? const [];
+
+  final live = liveAsync.asData?.value;
+
+  final cached = ref.watch(_cachedReportsFutureProvider).asData?.value;
+  final base = live ?? cached;
+  if (base == null) {
+    return liveAsync;
+  }
+
+  final byId = <String, PollutionReport>{
+    for (final r in base) r.id: r,
+    for (final draft in pendingDrafts)
+      draft.id: PollutionReport(
+        id: draft.id,
+        category: draft.category,
+        createdAt: draft.createdAt,
+        latitude: draft.latitude,
+        longitude: draft.longitude,
+        geohash: '',
+        exifRemoved: draft.exifRemoved,
+        isPendingSync: true,
+      ),
+  };
+  final merged = byId.values.toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return AsyncData(merged);
+});
+
+final _cachedReportsFutureProvider = FutureProvider<List<PollutionReport>>(
+  (ref) => ref.read(reportsCacheRepositoryProvider).loadCached(),
 );
 
-/// Centro de Aracaju, usado quando a localização do usuário não está pronta.
+/// Centro padrão neutro caso o usuário nunca tenha concedido GPS nem buscado.
 const _fallbackCenter = (latitude: -10.9472, longitude: -37.0731);
 
-/// Posição do usuário para centralizar o mapa e medir distâncias. Enquanto o
-/// GPS não responde, usa o centro de Aracaju.
-/// Centro do mapa: de onde as distâncias são medidas.
-/// [accuracyMeters] é a margem de erro da posição, quando conhecida.
 typedef MapCenter = ({
   double latitude,
   double longitude,
@@ -115,11 +253,7 @@ typedef MapCenter = ({
   double? accuracyMeters,
 });
 
-/// Usa, nesta ordem: a posição precisa pedida pelo mapa, a posição da Home
-/// (baixa precisão, já disponível ao abrir o app) e, sem nenhuma das duas,
-/// o centro de Aracaju.
 final mapCenterProvider = Provider<MapCenter>((ref) {
-  // `valueOrNull` mantém a posição anterior enquanto uma nova é pedida.
   final precise = ref.watch(mapUserPositionProvider).valueOrNull;
   if (precise != null) {
     return (
@@ -146,7 +280,7 @@ final mapCenterProvider = Provider<MapCenter>((ref) {
   );
 });
 
-/// Denúncias ativas prontas para o mapa, relativas à posição do usuário.
+/// Denúncias ativas, dentro do prazo de 30 dias e sem excesso de spam.
 final mapReportsProvider = Provider<List<MapReport>>((ref) {
   final reports = ref.watch(reportsProvider).asData?.value ?? const [];
   final position = ref.watch(mapCenterProvider);
@@ -155,7 +289,8 @@ final mapReportsProvider = Provider<List<MapReport>>((ref) {
 
   return [
     for (final report in reports)
-      if (!report.isResolved) toMapReport(report, center: center, now: now),
+      if (report.isVisibleOnMap(now))
+        toMapReport(report, center: center, now: now),
   ];
 });
 
@@ -177,8 +312,10 @@ MapReport toMapReport(
     neighborhood: _coordinatesLabel(report.latitude, report.longitude),
     distanceText: formatDistance(meters),
     timeLabel: formatElapsed(now.difference(report.createdAt)),
+    createdAt: report.createdAt,
     reportCount: report.confirmations,
     resolutionVotes: report.resolutionVotes,
+    spamFlags: report.spamFlags,
     latitude: report.latitude,
     longitude: report.longitude,
     hasPlume: report.category == ReportCategory.queimada,
@@ -208,13 +345,13 @@ String _titleFor(ReportCategory category) => switch (category) {
   ReportCategory.aguaEsgoto => 'Descarte irregular de água ou esgoto',
   ReportCategory.lixoEntulho => 'Acúmulo de lixo ou entulho',
   ReportCategory.industria => 'Emissão industrial',
+  ReportCategory.outros => 'Outra ocorrência ambiental',
 };
 
 String _coordinatesLabel(double lat, double lng) =>
     '${lat.toStringAsFixed(3)}, ${lng.toStringAsFixed(3)}';
 
-/// Ids das denúncias que este aparelho criou ou já confirmou, para não
-/// confirmar duas vezes. Fica só no aparelho, nunca vai para o Firestore.
+/// Ids das denúncias que este aparelho criou ou já confirmou.
 class ConfirmedReportsNotifier extends AsyncNotifier<Set<String>> {
   ConfirmedReportsRepository get _repository =>
       ref.read(confirmedReportsRepositoryProvider);
@@ -227,6 +364,20 @@ class ConfirmedReportsNotifier extends AsyncNotifier<Set<String>> {
     state = AsyncData(updated);
     await _repository.saveConfirmedIds(updated);
   }
+
+  Future<bool> confirmRemote(String reportId) async {
+    final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
+    if (uid == null) return false;
+    try {
+      await ref
+          .read(reportRepositoryProvider)
+          .confirm(reportId, sessionUid: uid);
+      await add(reportId);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 final confirmedReportsProvider =
@@ -234,30 +385,28 @@ final confirmedReportsProvider =
       ConfirmedReportsNotifier.new,
     );
 
-/// Fotos que este aparelho já denunciou (só no aparelho, para esconder o
-/// botão; as regras do Firestore também recusam a repetição).
+/// Fotos que este aparelho já denunciou.
 class FlaggedPhotosNotifier extends AsyncNotifier<Set<String>> {
-  static const _key = 'flagged_photo_report_ids';
+  ReportActionsRepository get _actions =>
+      ref.read(reportActionsRepositoryProvider);
 
   @override
-  Future<Set<String>> build() async {
-    final preferences = await SharedPreferences.getInstance();
-    return (preferences.getStringList(_key) ?? const []).toSet();
-  }
+  Future<Set<String>> build() => _actions.loadFlaggedPhotoIds();
 
-  /// Envia a denúncia da foto. Retorna `false` sem sessão anônima (sem
-  /// internet desde a abertura do app).
   Future<bool> flag(String reportId) async {
     final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
     if (uid == null) return false;
-    await ref
-        .read(reportRepositoryProvider)
-        .flagPhoto(reportId, sessionUid: uid);
-    final updated = {...state.asData?.value ?? await future, reportId};
-    state = AsyncData(updated);
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setStringList(_key, updated.toList());
-    return true;
+    try {
+      await ref
+          .read(reportRepositoryProvider)
+          .flagPhoto(reportId, sessionUid: uid);
+      final updated = {...state.asData?.value ?? await future, reportId};
+      state = AsyncData(updated);
+      await _actions.saveFlaggedPhotoIds(updated);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -266,35 +415,62 @@ final flaggedPhotosProvider =
       FlaggedPhotosNotifier.new,
     );
 
-/// Focos em que este aparelho já tocou em "Foi resolvido" (só no aparelho,
-/// para desativar o botão; as regras do Firestore também recusam o voto
-/// repetido).
+/// Focos em que este aparelho já votou "Foi resolvido".
 class ResolutionVotesNotifier extends AsyncNotifier<Set<String>> {
-  static const _key = 'resolution_voted_report_ids';
+  ReportActionsRepository get _actions =>
+      ref.read(reportActionsRepositoryProvider);
 
   @override
-  Future<Set<String>> build() async {
-    final preferences = await SharedPreferences.getInstance();
-    return (preferences.getStringList(_key) ?? const []).toSet();
-  }
+  Future<Set<String>> build() => _actions.loadResolutionVoteIds();
 
-  /// Registra o voto. Retorna `false` sem sessão anônima (sem internet
-  /// desde a abertura do app).
   Future<bool> vote(String reportId) async {
     final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
     if (uid == null) return false;
-    await ref
-        .read(reportRepositoryProvider)
-        .voteResolved(reportId, sessionUid: uid);
-    final updated = {...state.asData?.value ?? await future, reportId};
-    state = AsyncData(updated);
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setStringList(_key, updated.toList());
-    return true;
+    try {
+      await ref
+          .read(reportRepositoryProvider)
+          .voteResolved(reportId, sessionUid: uid);
+      final updated = {...state.asData?.value ?? await future, reportId};
+      state = AsyncData(updated);
+      await _actions.saveResolutionVoteIds(updated);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
 final resolutionVotesProvider =
     AsyncNotifierProvider<ResolutionVotesNotifier, Set<String>>(
       ResolutionVotesNotifier.new,
+    );
+
+/// Focos sinalizados como falsos ou spam por este aparelho (CRUD D).
+class SpamFlagsNotifier extends AsyncNotifier<Set<String>> {
+  ReportActionsRepository get _actions =>
+      ref.read(reportActionsRepositoryProvider);
+
+  @override
+  Future<Set<String>> build() => _actions.loadSpamFlagIds();
+
+  Future<bool> flag(String reportId) async {
+    final uid = await ref.read(anonymousAuthServiceProvider).ensureSignedIn();
+    if (uid == null) return false;
+    try {
+      await ref
+          .read(reportRepositoryProvider)
+          .flagSpam(reportId, sessionUid: uid);
+      final updated = {...state.asData?.value ?? await future, reportId};
+      state = AsyncData(updated);
+      await _actions.saveSpamFlagIds(updated);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+final spamFlagsProvider =
+    AsyncNotifierProvider<SpamFlagsNotifier, Set<String>>(
+      SpamFlagsNotifier.new,
     );

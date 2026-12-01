@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/report_models.dart';
+import 'report_category_ui.dart';
 
 class CategorySelector extends StatelessWidget {
   final ReportCategory selectedCategory;
@@ -64,6 +65,12 @@ class CategorySelector extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        _CategoryButton(
+          category: ReportCategory.outros,
+          isSelected: selectedCategory == ReportCategory.outros,
+          onTap: () => onSelected(ReportCategory.outros),
         ),
       ],
     );

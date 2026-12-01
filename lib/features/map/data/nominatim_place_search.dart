@@ -58,7 +58,9 @@ class NominatimPlaceSearch implements PlaceSearchDataSource {
           uri,
           // No navegador o User-Agent é do browser (e o Referer identifica
           // o app); nos aparelhos, identificamos o app como pede a política.
-          headers: kIsWeb ? null : const {'User-Agent': 'ArPuro/1.0 (app)'},
+          headers: kIsWeb
+              ? null
+              : const {'User-Agent': 'ArPuro/1.0 (projeto-academico-ufs)'},
         )
         .timeout(_timeout);
     if (response.statusCode != 200) {

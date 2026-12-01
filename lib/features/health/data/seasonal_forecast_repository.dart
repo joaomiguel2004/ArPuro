@@ -11,7 +11,7 @@ import 'open_meteo_seasonal_calculator.dart';
 import 'seasonal_forecast_cache.dart';
 
 class OpenMeteoSeasonalDataSource implements SeasonalForecastDataSource {
-  static const requestTimeout = Duration(seconds: 15);
+  static const requestTimeout = Duration(seconds: 10);
   static const _endpoint = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
   final http.Client client;
@@ -24,10 +24,11 @@ class OpenMeteoSeasonalDataSource implements SeasonalForecastDataSource {
     required DateTime now,
   }) async {
     final window = seasonalHistoryWindow(now);
+    // RNF02: arredonda coordenadas para ~1 km para preservar privacidade em API pública.
     final uri = Uri.parse(_endpoint).replace(
       queryParameters: {
-        'latitude': location.latitude.toString(),
-        'longitude': location.longitude.toString(),
+        'latitude': location.latitude.toStringAsFixed(2),
+        'longitude': location.longitude.toStringAsFixed(2),
         'hourly': 'pm10,pm2_5,ozone',
         'start_date': formatOpenMeteoDate(window.start),
         'end_date': formatOpenMeteoDate(window.end),
