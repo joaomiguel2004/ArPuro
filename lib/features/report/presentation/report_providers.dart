@@ -64,7 +64,9 @@ class PendingPhotoIdsNotifier extends AsyncNotifier<Set<String>> {
         .enqueuePendingPhoto(reportId: reportId, bytes: bytes);
     final current = state.asData?.value ?? <String>{};
     state = AsyncData({...current, reportId});
-    await BackgroundSyncWorker.scheduleImmediateWifiSync();
+    // Agendamento em segundo plano: a fila local já está gravada, então a
+    // confirmação da denúncia não espera o canal do WorkManager responder.
+    unawaited(BackgroundSyncWorker.scheduleImmediateWifiSync());
   }
 
   Future<void> syncNow() async {
@@ -110,7 +112,9 @@ class PendingReportsNotifier extends AsyncNotifier<List<QueuedReportDraft>> {
         if (item.id != draft.id) item,
       draft,
     ]);
-    await BackgroundSyncWorker.scheduleImmediateWifiSync();
+    // Agendamento em segundo plano: a fila local já está gravada, então a
+    // confirmação da denúncia não espera o canal do WorkManager responder.
+    unawaited(BackgroundSyncWorker.scheduleImmediateWifiSync());
   }
 
   Future<void> syncNow() async {
