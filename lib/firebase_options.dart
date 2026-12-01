@@ -23,10 +23,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macos - '
@@ -64,5 +61,14 @@ class DefaultFirebaseOptions {
     messagingSenderId: '249297453737',
     projectId: 'arpuro-app',
     storageBucket: 'arpuro-app.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyBE7695lB8sgRt9ayn8UwmhNZnkUhkkIIg',
+    appId: '1:249297453737:ios:655ce71313bc0608959fb8',
+    messagingSenderId: '249297453737',
+    projectId: 'arpuro-app',
+    storageBucket: 'arpuro-app.firebasestorage.app',
+    iosBundleId: 'com.example.arpuro',
   );
 }

@@ -16,8 +16,17 @@
           "projectId": "arpuro-app",
           "configurations": {
             "android": "1:249297453737:android:bdc643bff98750b0959fb8",
-            "web": "1:249297453737:web:fc7921f3c9223347959fb8"
+            "web": "1:249297453737:web:fc7921f3c9223347959fb8",
+            "ios": "1:249297453737:ios:655ce71313bc0608959fb8"
           }
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "arpuro-app",
+          "appId": "1:249297453737:ios:655ce71313bc0608959fb8",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
         }
       }
     }
