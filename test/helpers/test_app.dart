@@ -25,6 +25,8 @@ import 'package:arpuro/features/map/presentation/map_providers.dart';
 import 'package:arpuro/features/map/widgets/map_filter_chips.dart';
 import 'package:arpuro/features/profile/data/export_file_saver.dart';
 import 'package:arpuro/features/profile/presentation/export_providers.dart';
+import 'package:arpuro/features/water/domain/water_attention.dart';
+import 'package:arpuro/features/water/presentation/water_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -454,6 +456,9 @@ Widget testApp(
       // Sem download de tiles do OpenStreetMap nos testes.
       mapTilesEnabledProvider.overrideWithValue(false),
       windDataSourceProvider.overrideWithValue(FakeWindDataSource()),
+      waterWeatherDataSourceProvider.overrideWithValue(
+        FakeWaterWeatherDataSource(),
+      ),
       preciseLocationSourceProvider.overrideWithValue(
         preciseLocation ?? FakePreciseLocation(),
       ),
@@ -524,6 +529,27 @@ class FakePlaceSearch implements PlaceSearchDataSource {
         longitude: testLocation.longitude,
       ),
     ];
+  }
+}
+
+/// Clima sem chuva nem calor: o card da água depende só das denúncias.
+class FakeWaterWeatherDataSource implements WaterWeatherDataSource {
+  WaterWeather weather;
+  Object? error;
+
+  FakeWaterWeatherDataSource({
+    this.weather = const WaterWeather(rainLast24hMm: 0, hotDaysInRow: 0),
+    this.error,
+  });
+
+  @override
+  Future<WaterWeather> fetch({
+    required double latitude,
+    required double longitude,
+    required DateTime now,
+  }) async {
+    if (error != null) throw error!;
+    return weather;
   }
 }
 

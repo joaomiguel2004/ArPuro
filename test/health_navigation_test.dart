@@ -40,6 +40,8 @@ void main() {
       await tester.pump();
 
       // Tap Tendência to open Previsão Sazonal sheet com dados dinâmicos
+      await tester.ensureVisible(find.text('Tendência'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Tendência'));
       await tester.pumpAndSettle();
 
