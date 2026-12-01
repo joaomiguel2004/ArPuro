@@ -196,6 +196,7 @@ De forma geral, o sistema pode ser organizado em três partes principais: **inte
 │                    │ │ • OpenStreetMap   │
 │                    │ │ • Open-Meteo      │
 └───────────────────┘ └────────────────────┘
+```
 
 Na nuvem, o app usa só serviços gratuitos (ver `docs/escopo.md`, seção 5.2):
 
@@ -217,3 +218,27 @@ O RNF03 exige os marcadores em até 3 segundos, e a persona prioritária usa um 
 - baixa a foto de um foco apenas quando o detalhe é aberto, já reduzida ao tamanho exibido.
 
 **Relação com o projeto e os usuários:** Mariana consegue consultar o mapa em campo, com aparelho básico e internet instável, sem travamentos.
+
+---
+
+### 10. Substituição do Google Maps e do Firebase Storage
+
+O aditivo do estudo de caso cita o **Google Maps** para exibir os focos e o **Firebase Storage** para receber as fotos. Os dois foram substituídos por serviços que entregam o mesmo resultado sem custo, porque o projeto precisa rodar inteiramente no plano gratuito **Spark** do Firebase, sem cartão de crédito vinculado.
+
+| Previsto no aditivo | Usado no ArPuro | Motivo da troca |
+| :--- | :--- | :--- |
+| Google Maps (`google_maps_flutter`) | OpenStreetMap com `flutter_map` + `flutter_map_marker_cluster`, e Nominatim para a busca de bairros | O Google Maps Platform exige chave de API e conta de faturamento ativa no Google Cloud, mesmo dentro da cota gratuita. O OpenStreetMap é aberto, não exige chave nem cartão e funciona igual no Android e na Web. |
+| Firebase Storage | Cloud Firestore, coleção `fotos_denuncias` (foto em campo `Blob`) | O Cloud Storage for Firebase passou a exigir o plano pago **Blaze** para criar o bucket do projeto. Como a foto já é comprimida no aparelho, ela cabe com folga no limite de 1 MiB de um documento do Firestore, que já é usado para as denúncias. |
+
+**Como os requisitos do aditivo continuam atendidos:**
+
+- **Focos no mapa com marcadores coloridos:** cada denúncia vira um pino com a cor e o ícone da categoria (queimada, água/esgoto, lixo/entulho, indústria e outros).
+- **Agrupamento de focos:** `flutter_map_marker_cluster` junta focos próximos em um único marcador com a contagem, o que também ajuda aparelhos de entrada (RNF03, seção 9).
+- **Compressão antes do envio:** a foto é reduzida em etapas (1280 px/qualidade 75 → 960 px/65 → 720 px/55) até ficar abaixo de **700 KB**, o que economiza a franquia de dados e respeita o limite do documento.
+- **Remoção de EXIF:** os metadados (inclusive a localização embutida pela câmera) são removidos antes de a foto sair do aparelho (RNF02).
+- **Estado de carregamento:** o botão de envio fica bloqueado enquanto a foto é preparada e enviada, evitando denúncias duplicadas, e, sem Wi-Fi, a foto fica na fila local e só sobe quando houver Wi-Fi (RNF04).
+- **Mapa sem baixar fotos:** as fotos ficam em `fotos_denuncias`, separadas de `denuncias_focos`, então listar os focos no mapa não baixa nenhuma imagem; a foto só é carregada quando o detalhe do foco é aberto.
+
+**Limitações assumidas:** o Firestore cobra por leitura de documento e não por volume baixado, então cada foto conta como uma leitura ao abrir o detalhe. Isso cabe na cota gratuita do Spark (50 mil leituras por dia) para o volume esperado. Os tiles públicos do OpenStreetMap têm política de uso justo; se o app crescer, basta trocar a URL dos tiles por um provedor próprio, sem mudar o código do mapa.
+
+**Relação com o projeto e os usuários:** a equipe mantém custo zero e o app continua cumprindo o compromisso de notificações georreferenciadas e fotos leves, adequadas ao aparelho básico e à internet limitada da persona prioritária.
