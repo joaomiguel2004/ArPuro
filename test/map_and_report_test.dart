@@ -19,9 +19,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Buscar região ou bairro...'), findsOneWidget);
-      expect(find.text('Todos'), findsOneWidget);
-      expect(find.text('🔥 Queimadas'), findsOneWidget);
-      expect(find.text('💧 Água/Esgoto'), findsOneWidget);
+      // Filtros ficam num botão ao lado da busca, sem chips cortados na tela.
+      expect(find.byTooltip('Filtrar focos'), findsOneWidget);
+      expect(find.text('🔥 Queimadas'), findsNothing);
       expect(find.text('12 km/h'), findsOneWidget);
       expect(find.text('VENTO NE'), findsOneWidget);
       expect(find.text('Atenção na Região'), findsOneWidget);
@@ -29,14 +29,15 @@ void main() {
       expect(find.text('12'), findsOneWidget);
 
       // Filter by Água/Esgoto
-      await tester.tap(find.text('💧 Água/Esgoto'));
-      await tester.pumpAndSettle();
+      await applyMapFilters(tester, ['💧 Água/Esgoto']);
       expect(find.text('12'), findsNothing);
+      expect(find.text('💧 Água/Esgoto'), findsOneWidget); // resumo do filtro
       expect(find.text('1 ocorrência(s) ativa(s) na região.'), findsOneWidget);
 
-      // Return to Todos
-      await tester.tap(find.text('Todos'));
+      // Limpa o filtro pelo "x" do resumo
+      await tester.tap(find.byTooltip('Limpar filtros'));
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Limpar filtros'), findsNothing);
       expect(find.text('Foco de fumaça a 800 m.'), findsOneWidget);
 
       // Tap RegionAlertCard to open detail sheet
@@ -124,8 +125,7 @@ void main() {
       // A nova denúncia aparece no mapa
       await tester.tap(find.text('Mapa'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('🗑️ Lixo/Entulho'));
-      await tester.pumpAndSettle();
+      await applyMapFilters(tester, ['🗑️ Lixo/Entulho']);
       expect(find.text('1 ocorrência(s) ativa(s) na região.'), findsOneWidget);
     },
   );

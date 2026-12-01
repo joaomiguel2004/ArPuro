@@ -130,7 +130,7 @@ void main() {
       expect(find.text('2'), findsWidgets);
       expect(find.text('0%'), findsOneWidget);
 
-      await tester.tap(find.text('Últimas 24h'));
+      await tester.tap(find.text('24 h'));
       await tester.pumpAndSettle();
       expect(find.text('Focos notificados a cada 4 horas'), findsOneWidget);
 

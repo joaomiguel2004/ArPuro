@@ -87,7 +87,8 @@ void main() {
 
   test('distância e tempo ficam legíveis no mapa', () {
     expect(formatDistance(803), '800 m');
-    expect(formatDistance(1202), '1.2 km');
+    expect(formatDistance(1202), '1,2 km');
+    expect(formatDistance(10313400), '10.313 km');
     expect(formatElapsed(const Duration(seconds: 20)), 'Agora');
     expect(formatElapsed(const Duration(minutes: 12)), 'Há 12 min');
     expect(formatElapsed(const Duration(hours: 3)), 'Há 3 h');

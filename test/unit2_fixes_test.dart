@@ -18,7 +18,6 @@ import 'package:arpuro/features/home/domain/air_quality.dart';
 import 'package:arpuro/features/home/domain/home_location.dart';
 import 'package:arpuro/features/home/domain/risk_alert_service.dart';
 import 'package:arpuro/features/home/presentation/home_screen.dart';
-import 'package:arpuro/features/map/widgets/map_filter_chips.dart';
 import 'package:arpuro/features/profile/data/regional_export_generator.dart';
 import 'package:arpuro/features/profile/domain/regional_export_service.dart';
 import 'package:arpuro/features/profile/presentation/profile_screen.dart';
@@ -432,21 +431,14 @@ void main() {
       // Vai para o Mapa e valida filtro temporal RF11 + Outros + sinalização de spam.
       await tester.tap(find.text('Mapa'));
       await tester.pumpAndSettle();
-      final categoryScroller = find.descendant(
-        of: find.byType(MapFilterChips),
-        matching: find.byType(Scrollable),
-      ).first;
-      await tester.scrollUntilVisible(
-        find.text('⚠️ Outros'),
-        150,
-        scrollable: categoryScroller,
-      );
+      await tester.tap(find.byTooltip('Filtrar focos'));
       await tester.pumpAndSettle();
       expect(find.text('⚠️ Outros'), findsOneWidget);
       expect(find.text('Últimas 24h'), findsOneWidget);
-
-      await tester.tap(find.text('⚠️ Outros'));
+      await tester.tap(find.text('Pronto'));
       await tester.pumpAndSettle();
+
+      await applyMapFilters(tester, ['⚠️ Outros']);
       expect(find.text('1 ocorrência(s) ativa(s) na região.'), findsOneWidget);
 
       // Sinaliza o foco próximo como falso / spam e verifica remoção ao atingir 3.
@@ -466,11 +458,9 @@ void main() {
       expect(find.text('Nenhuma ocorrência encontrada para este filtro.'), findsOneWidget);
 
       // Recarrega filtros e valida Últimas 24h + bloqueio RF08 (> 5 km) no foco distante.
-      await tester.tap(find.text('⚠️ Outros')); // desmarca Outros -> Todos
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Últimas 24h'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('6.1 km'), findsWidgets);
+      // desmarca Outros -> Todos e escolhe Últimas 24h
+      await applyMapFilters(tester, ['⚠️ Outros', 'Últimas 24h']);
+      expect(find.textContaining('6,1 km'), findsWidgets);
       await tester.tap(find.text('Atenção na Região'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Aproxime-se a até 5 km'), findsOneWidget);
@@ -479,8 +469,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Busca "Jardins" no Mapa e salva como Favorito.
-      await tester.tap(find.text('Todos os períodos'));
-      await tester.pumpAndSettle();
+      await applyMapFilters(tester, ['Todos os períodos']);
       await tester.enterText(find.byType(TextField), 'Jardins');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();

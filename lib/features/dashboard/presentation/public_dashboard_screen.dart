@@ -74,39 +74,13 @@ class PublicDashboardScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                children: [
-                  for (final option in _ranges)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(option.label),
-                        selected: option == range,
-                        showCheckmark: false,
-                        selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.surface,
-                        side: BorderSide(
-                          color: option == range
-                              ? AppColors.primary
-                              : AppColors.surfaceBorder,
-                        ),
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: option == range
-                              ? Colors.white
-                              : AppColors.textMain,
-                        ),
-                        onSelected: (_) =>
-                            ref.read(dashboardRangeProvider.notifier).state =
-                                option,
-                      ),
-                    ),
-                ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: _PeriodSelector(
+                selected: range,
+                options: _ranges,
+                onSelected: (option) =>
+                    ref.read(dashboardRangeProvider.notifier).state = option,
               ),
             ),
             const SizedBox(height: 12),
@@ -122,6 +96,70 @@ class PublicDashboardScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Seletor de período em 4 partes iguais com rótulos curtos ("24 h",
+/// "7 dias"...), que cabe inteiro em telas de 320 dp sem rolar para o lado.
+class _PeriodSelector extends StatelessWidget {
+  final ReportTimeRange selected;
+  final List<ReportTimeRange> options;
+  final ValueChanged<ReportTimeRange> onSelected;
+
+  const _PeriodSelector({
+    required this.selected,
+    required this.options,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.subtleBg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          for (final option in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option == selected,
+                label: option.label,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => onSelected(option),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: option == selected
+                          ? AppColors.primary
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      option.shortLabel,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: option == selected
+                            ? Colors.white
+                            : AppColors.textMain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

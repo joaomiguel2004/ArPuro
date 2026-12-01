@@ -21,6 +21,14 @@ extension ReportTimeRangeMeta on ReportTimeRange {
     ReportTimeRange.last30Days => 'Últimos 30 dias',
   };
 
+  /// Rótulo curto para seletores lado a lado em telas estreitas.
+  String get shortLabel => switch (this) {
+    ReportTimeRange.all => 'Tudo',
+    ReportTimeRange.last24h => '24 h',
+    ReportTimeRange.last7Days => '7 dias',
+    ReportTimeRange.last30Days => '30 dias',
+  };
+
   Duration? get maxAge => switch (this) {
     ReportTimeRange.all => null,
     ReportTimeRange.last24h => const Duration(hours: 24),
