@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/favorite_place.dart';
 import '../presentation/favorites_providers.dart';
+import '../presentation/region_comparison_screen.dart';
 
 /// Card de locais favoritos salvos no dispositivo para troca rápida da Home.
 class FavoritePlacesCard extends ConsumerWidget {
@@ -83,6 +84,34 @@ class FavoritePlacesCard extends ConsumerWidget {
                             .remove(favorites[i].id),
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const RegionComparisonScreen(),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.compare_arrows_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Comparar regiões'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
         ),
@@ -117,13 +146,9 @@ class _FavoriteTile extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(
-                    isSelected
-                        ? Icons.bookmark_rounded
-                        : Icons.place_outlined,
+                    isSelected ? Icons.bookmark_rounded : Icons.place_outlined,
                     size: 18,
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.textMuted,
+                    color: isSelected ? AppColors.primary : AppColors.textMuted,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
