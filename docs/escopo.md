@@ -12,6 +12,8 @@ Entregar até **01/12/2026** um aplicativo funcional que:
 2. Permita notificar focos de poluição em até 3 toques, com foto, GPS e anonimato garantido por padrão.
 3. Exiba os focos notificados em um mapa colaborativo.
 4. Oriente o usuário com dicas de proteção de acordo com o risco do dia.
+5. Indique quando é preciso ter mais cuidado com a água da torneira, com base nas denúncias de esgoto próximas e no clima.
+6. Ofereça um painel público com as estatísticas das notificações para gestores e pesquisadores.
 
 ## 3. Personas atendidas
 
@@ -20,7 +22,7 @@ Entregar até **01/12/2026** um aplicativo funcional que:
 | **Mariana Costa** (prioritária) | Engenheira ambiental e articuladora comunitária, com Android de entrada e plano pré-pago | Esporádico, para notificar focos durante o trabalho de campo | Notificação rápida com câmera e GPS, anonimato, mapa de focos, fotos comprimidas, funcionamento offline e exportação de dados |
 | **Lucas Silveira** | Designer com asma moderada que corre ao ar livre | Diário, para checar o ar antes de sair | Semáforo do dia, risco em linguagem simples, guia de saúde, previsão sazonal e alertas de piora |
 
-Os demais públicos do estudo de caso (professores, gestores públicos e pesquisadores) são atendidos pelo mapa público, pelas estatísticas e pela exportação de dados.
+Os demais públicos do estudo de caso (professores, gestores públicos e pesquisadores) são atendidos pelo mapa público, pelo **Painel para gestores** (no Perfil) e pela exportação de dados em `.PDF` e `.CSV`.
 
 ## 4. Dentro do escopo
 
@@ -29,13 +31,15 @@ Os demais públicos do estudo de caso (professores, gestores públicos e pesquis
 | Módulo | Funcionalidades | Requisitos |
 | :--- | :--- | :--- |
 | **Acesso anônimo** | Autenticação anônima e automática pelo Firebase Auth ao abrir o app, sem tela de login, cadastro ou dado pessoal (ver seção 5.1) | Avaliação a) ii, RF06 |
-| **Semáforo do ar** | Índice IQAr (CONAMA) calculado localmente via API Open-Meteo com arredondamento de coordenadas (~1 km); tradução em linguagem simples; classificação de risco (baixo, moderado, alto, crítico); cache regional com aviso "Desatualizado" se a API cair ou passar de 10 s; atualização automática | RF01, RF02, RNF02 |
+| **Semáforo do ar** | Índice IQAr (CONAMA) calculado localmente via API Open-Meteo com arredondamento de coordenadas (~1 km); tradução em linguagem simples; classificação de risco (baixo, moderado, alto, crítico); cache regional com aviso "Desatualizado" se a API cair ou passar de 10 s; **cache com validade de 30 minutos** (a até 1,5 km do ponto salvo), atualização automática a cada 15 minutos com o app aberto e de hora em hora em segundo plano (`WorkManager`) | RF01, RF02, RNF02 |
 | **Notificação de focos** | Câmera e galeria; GPS e horário automáticos; 5 categorias (`Queimada`, `Água / Esgoto`, `Lixo / Entulho`, `Indústria`, `Outros`); anonimato sempre ativo; compressão e remoção de EXIF (JPEG/PNG/WebP); foto guardada no Cloud Firestore (coleção `fotos_denuncias`); fila offline/Wi-Fi completa (texto + foto) com sincronização em segundo plano via `WorkManager`; moderação das fotos (seção 5.3) | RF03, RF04, RF05, RF06, RNF02, RNF04 |
-| **Mapa colaborativo** | Focos em mapa real do OpenStreetMap (`flutter_map`) nas coordenadas do GPS, com cache local offline, marcadores coloridos por categoria e agrupamento; posição do usuário com margem de erro; filtro por categoria e período (`RF11`); busca por bairro ou cidade (`Nominatim`); vento atual (`Open-Meteo`); validação comunitária restrita a raio de 5 km (`RF08`) com trava por sessão (`confirmacoes_sessao`), sinalização de spam (`sinalizacoes_spam`), votação "Foi resolvido" (3 votos) e expiração em 30 dias | RF07, RF08, RF09, RF11, RF13, RNF03 |
+| **Mapa colaborativo** | Focos em mapa real do OpenStreetMap (`flutter_map`) nas coordenadas do GPS, com cache local offline, marcadores coloridos por categoria e agrupamento; posição do usuário com margem de erro; filtro por categoria e período (`RF11`) em uma folha inferior, com o resumo dos filtros ativos (layout validado em telas de 360 dp); resumo "Atenção na região" só com focos a até 10 km; busca por bairro ou cidade (`Nominatim`); vento atual (`Open-Meteo`); validação comunitária restrita a raio de 5 km (`RF08`) com trava por sessão (`confirmacoes_sessao`), sinalização de spam (`sinalizacoes_spam`), votação "Foi resolvido" (3 votos) e expiração em 30 dias | RF07, RF08, RF09, RF11, RF13, RNF03 |
 | **Saúde e proteção** | Guia de saúde por nível de risco com análise de +6h; check-in diário de sintomas respiratórios; previsão sazonal real (Open-Meteo + comunidade); gráfico nativo de histórico diário e sintomas | RF10 |
+| **Água da torneira** | Card na aba Saúde com nível de atenção (Sem alertas, Atenção, Cuidado redobrado) calculado no aparelho a partir das denúncias de `Água / Esgoto` a até 2 km, da chuva das últimas 24 h e dos dias seguidos de calor (Open-Meteo); orientações de "Água segura" (filtrar ou ferver, hipoclorito, córregos e leptospirose, cianobactérias, caixa d'água). É um indicador, não uma medição da água | RF14 |
 | **Perfil local e gamificação** | Perfil guardado só no aparelho, com nome padrão "Usuário" editável; XP e nível ganhos por denúncia, validação feita e confirmação recebida; contadores e avisos no sino do Perfil; perfil de saúde, locais favoritos e notificações de risco (seção 5.1) | Aditivo Unidade II |
-| **Dados ambientais** | Locais favoritos monitorados (Mapa/Home/Perfil); histórico diário e gráfico nativo; exportação real em `.PDF` e `.CSV` | Aditivo Unidade II |
-| **Alertas** | Alertas locais em tempo real e em segundo plano (`WorkManager`) para picos críticos e grupos sensíveis, com pedido automático de permissão no Android 13+ | RF12 |
+| **Dados ambientais** | Locais favoritos monitorados (Mapa/Perfil); **comparação da qualidade do ar entre a localização atual e os favoritos**, com ranking e diferença em pontos; histórico diário e gráfico nativo; exportação real em `.PDF` e `.CSV`, salva na pasta Downloads do Android | RF13, RF15, Aditivo Unidade II |
+| **Painel para gestores** | Tela pública no Perfil com estatísticas das notificações por período (24 h, 7 dias, 30 dias ou tudo): total, ativos, resolvidos, expirados, ocultos como spam, confirmações, taxa de resolução, focos por categoria e gráfico ao longo do tempo; botão de exportação `.PDF` / `.CSV` | RF16, Aditivo Unidade II |
+| **Alertas** | Alertas locais em tempo real e em segundo plano (`WorkManager`, de hora em hora) quando o risco chega ao **nível escolhido pelo usuário** (Moderado, Alto ou Crítico; padrão Alto), com no máximo um aviso a cada 6 horas para o mesmo nível e pedido automático de permissão no Android 13+ | RF12 |
 
 ### 4.2 Requisitos técnicos
 
@@ -43,15 +47,15 @@ Os demais públicos do estudo de caso (professores, gestores públicos e pesquis
 - Gerenciamento de estado com Riverpod.
 - Arquitetura em camadas (Presentation, Domain e Data), organizada por feature.
 - Modo claro e alto contraste para leitura sob o sol.
-- No mínimo três testes automatizados (suíte atual com 72 testes de unidade e widget, incluindo checagem de Clean Architecture).
-- Execução em Android, inclusive em aparelhos básicos com GPS.
+- No mínimo três testes automatizados (suíte atual com 95 testes de unidade e widget, incluindo checagem de Clean Architecture e de layout em tela de 360 dp).
+- Execução em Android 8.0 (API 26) ou superior, inclusive em aparelhos básicos com GPS.
 
 ### 4.3 Entregáveis
 
 - Código-fonte no repositório GitHub da equipe.
-- Documentação técnica em `/docs`: casos de uso, diagrama de classes, modelagem do banco, mapeamento Dart ↔ Firestore, fluxo de navegação, registro de uso de IA, escopo, EAP e sprints.
+- Documentação técnica em `/docs`: casos de uso, diagrama de classes, modelagem do banco, mapeamento Dart ↔ Firestore e fluxo de navegação (versão final em `docs/modelagem.md`), registro de uso de IA, escopo, EAP e sprints.
 - `README.md` com as responsabilidades reais de cada integrante e `CHANGELOG.md` atualizado.
-- Apresentação e defesa do projeto em 02/12 e 09/12.
+- Apresentação e defesa do projeto em 02/12.
 
 ## 5. Fora do escopo
 
@@ -109,7 +113,7 @@ Sem detecção automática no servidor, a moderação combina três camadas grat
 | Ranking entre usuários | Exigiria enviar nome e XP ao servidor, o que quebraria o anonimato. |
 | Versão iOS publicada | O grupo não tem Mac para compilar e assinar. O código é multiplataforma, mas os testes serão feitos só no Android. |
 | Publicação nas lojas (Play Store / App Store) | Não é exigida pela disciplina. |
-| Monitoramento da qualidade da água | Faz parte da missão, mas as APIs públicas não oferecem dados por bairro. Fica para uma versão futura. |
+| Medição da qualidade da água da torneira | As APIs públicas não oferecem análises da água por bairro. O app entrega um **indicador de atenção** (denúncias de esgoto + clima) e orientações, deixando claro que não substitui a análise oficial. A medição real fica para uma versão futura. |
 | Moderação manual de todas as denúncias antes da publicação | Substituída pela validação comunitária (confirmar ou votar que foi resolvido; são necessários 3 votos para resolver). Apenas as fotos passam por moderação (seção 5.3). |
 | Detecção automática de imagens impróprias no servidor | Exige Cloud Functions, disponíveis só no plano pago do Firebase (seção 5.2). |
 | Exclusão de denúncias pelo usuário | Decisão do CRUD da Unidade I: preservar o histórico e impedir que infratores apaguem registros. |
@@ -134,4 +138,6 @@ Sem detecção automática no servidor, a moderação combina três camadas grat
 - Nome, XP e nível ficam só no aparelho e não aparecem em nenhum documento do Firestore.
 - Nenhum documento de denúncia no Firestore guarda o UID ou outro dado que identifique o usuário.
 - Uma foto com 3 denúncias da comunidade deixa de ser exibida para todos até a revisão da equipe.
+- O card "Água da torneira" mostra o nível de atenção e avisa quando o clima não está disponível.
+- O Painel para gestores abre pelo Perfil e mostra as estatísticas do período escolhido sem cortar o texto em telas de 360 dp.
 - Pelo menos três testes automatizados passam no `flutter test`.

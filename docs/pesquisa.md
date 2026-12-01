@@ -25,3 +25,18 @@ O problema vai além do clima e esbarra na infraestrutura. Levantamentos do Inst
 * **Organização Mundial da Saúde (OMS):** Diretrizes globais atualizadas sobre a qualidade do ar e o impacto do material particulado na exacerbação de doenças respiratórias.
 * **DataSUS (Ministério da Saúde):** Registros de sazonalidade das internações por doenças do aparelho respiratório no Brasil.
 * **Instituto Trata Brasil e IBGE (PNAD Contínua / Munic):** Levantamentos anuais sobre o déficit de saneamento básico urbano e a população exposta a esgoto a céu aberto.
+* **CETESB (Companhia Ambiental do Estado de São Paulo):** relatórios anuais "Qualidade do Ar no Estado de São Paulo" e sistema QUALAR, que mostram como o índice de qualidade do ar é calculado a partir do MP10, MP2,5, ozônio, NO₂, SO₂ e CO e como cada faixa é explicada à população. Os relatórios "Qualidade das Águas Interiores" mostram a relação entre esgoto sem tratamento, chuva e piora da qualidade dos rios e córregos.
+* **CONAMA (Resoluções nº 491/2018 e nº 506/2024) e Ministério do Meio Ambiente:** padrões nacionais de qualidade do ar e faixas do IQAr usadas pela CETESB e pelo app.
+* **Ministério da Saúde (Portaria GM/MS nº 888/2021 e Decreto nº 5.440/2005):** padrão de potabilidade da água e direito do consumidor à informação sobre a qualidade da água na conta. Também traz as orientações de tratamento doméstico (fervura e hipoclorito de sódio a 2,5%) usadas no card "Água da torneira".
+
+### Como as fontes foram usadas no aplicativo
+
+| Fonte | Onde aparece no ArPuro |
+| :--- | :--- |
+| OMS | Dicas de proteção por nível de risco e atenção extra a grupos sensíveis (asmáticos, crianças e idosos) |
+| CETESB e CONAMA | Faixas do semáforo (IQAr de 0 a 40 = Boa, até 80 = Moderada, até 120 = Ruim, até 200 = Muito Ruim, acima = Péssima) e tradução do índice em linguagem simples ("Entendendo o índice") |
+| CETESB (águas interiores) e Ministério da Saúde | Regras do card "Água da torneira": esgoto próximo, chuva forte e calor seguido aumentam o nível de atenção; orientações de água segura |
+| DataSUS | Motivou a previsão sazonal, que avisa sobre os meses de pior ar (estiagem e queimadas), quando as internações respiratórias sobem |
+| Instituto Trata Brasil e IBGE | Motivaram a categoria `Água / Esgoto` nas denúncias e o card "Água da torneira" |
+
+**Por que o app não consulta a CETESB diretamente:** a CETESB não oferece uma API pública aberta, e as estações dela cobrem só o estado de São Paulo. Para atender usuários de todo o Brasil, o app usa a Open-Meteo (dados de modelo com cobertura nacional e gratuita) e calcula o IQAr no próprio aparelho com as mesmas faixas do CONAMA usadas pela CETESB (`lib/core/utils/conama_iqar.dart`).

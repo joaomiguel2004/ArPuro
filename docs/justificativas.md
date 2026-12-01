@@ -242,3 +242,25 @@ O aditivo do estudo de caso cita o **Google Maps** para exibir os focos e o **Fi
 **Limitações assumidas:** o Firestore cobra por leitura de documento e não por volume baixado, então cada foto conta como uma leitura ao abrir o detalhe. Isso cabe na cota gratuita do Spark (50 mil leituras por dia) para o volume esperado. Os tiles públicos do OpenStreetMap têm política de uso justo; se o app crescer, basta trocar a URL dos tiles por um provedor próprio, sem mudar o código do mapa.
 
 **Relação com o projeto e os usuários:** a equipe mantém custo zero e o app continua cumprindo o compromisso de notificações georreferenciadas e fotos leves, adequadas ao aparelho básico e à internet limitada da persona prioritária.
+
+---
+
+### 11. Card "Água da torneira", filtros do mapa e Painel para gestores
+
+**Card "Água da torneira" (aba Saúde):**
+
+- **Mesmo semáforo do ar:** verde ("Sem alertas"), âmbar ("Atenção") e vermelho ("Cuidado redobrado"), sempre com o nome do nível escrito ao lado da cor (seção 6, acessibilidade). O usuário já conhece essas cores pelo semáforo do ar e entende o card sem explicação.
+- **Motivos em lista:** abaixo do nível, o card diz por que chegou a ele ("2 focos de água/esgoto notificados a até 2 km.", "Chuva nas últimas 24 h (38 mm)."). O usuário vê de onde veio o aviso e confia mais nele.
+- **Tom sem pânico:** o estudo de caso pede uma interface que informe "sem gerar pânico". Por isso o nível mais alto é "Cuidado redobrado", e não "Perigo", e o card sempre avisa que é um indicador e não substitui a análise oficial da água.
+- **Orientações a um toque:** o botão "Ver orientações" abre a folha "Água segura" com ícones grandes e frases curtas (ferver, hipoclorito, córregos, cianobactérias, caixa d'água), no mesmo formato das dicas de proteção do ar.
+
+**Filtros do mapa:**
+
+- **Folha inferior no lugar de fileiras de chips:** em um Android de entrada (360 dp), as duas fileiras de filtros saíam da tela e cobriam parte do mapa. Agora um único botão "Filtrar focos" fica ao lado da busca, com um número que mostra quantos filtros estão ativos. Ao tocar, abre uma folha com todas as opções visíveis de uma vez.
+- **Resumo dos filtros ativos:** uma pílula logo abaixo da busca mostra o que está filtrado (ex.: "🔥 Queimadas · Última semana") e tem um "x" para limpar tudo. O mapa fica livre e o usuário não esquece que está filtrando.
+
+**Painel para gestores (Perfil):**
+
+- **Números primeiro, gráfico depois:** os gestores precisam de números prontos para relatórios. Por isso o painel abre com um resumo em blocos (total, ativos, resolvidos, taxa de resolução), seguido do destaque da categoria mais notificada, das barras por categoria e do gráfico ao longo do tempo.
+- **Períodos em quatro botões iguais:** "24 h", "7 dias", "30 dias" e "Tudo" dividem a largura da tela em partes iguais e nunca são cortados, mesmo em 360 dp.
+- **Exportação no fim da tela:** o botão "Exportar Dados Regionais (.PDF / .CSV)" fica depois das estatísticas, para o gestor conferir os números antes de gerar o arquivo. O arquivo vai para a pasta Downloads do celular.
