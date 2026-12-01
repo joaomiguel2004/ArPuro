@@ -6,6 +6,8 @@ import '../../home/domain/air_quality.dart';
 import '../../home/presentation/home_providers.dart';
 import '../../profile/domain/app_settings.dart';
 import '../../profile/presentation/settings_providers.dart';
+import '../../water/presentation/water_providers.dart';
+import '../../water/widgets/water_attention_card.dart';
 import '../domain/health_guidance.dart';
 import '../widgets/breathing_checkin_card.dart';
 import '../widgets/health_history_chart_card.dart';
@@ -78,6 +80,8 @@ class HealthScreen extends ConsumerWidget {
                       .read(appSettingsProvider.notifier)
                       .setBreathingStatus(status),
                 ),
+                const SizedBox(height: 16),
+                WaterAttentionCard(state: ref.watch(waterAttentionProvider)),
                 const SizedBox(height: 16),
                 SeasonalAlertCard(
                   onTrendTap: () => SeasonalForecastSheet.show(context),
