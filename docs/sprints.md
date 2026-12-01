@@ -86,19 +86,26 @@ O código é desenvolvido em branches de cada integrante, integrado na branch `d
 | CRUD de denúncias no Firestore (criar, listar, confirmar e marcar como resolvida), com regras de segurança e suporte offline | a) iv | Rian Vinícius | `8796bc6` | Concluída |
 | Correção da câmera ao conceder a permissão no primeiro uso | Aditivo | Rian Vinícius | `f7a2ef9` | Concluída |
 | Guias de saúde (RF10), alerta de ar crítico (RF12), remoção do EXIF (RNF02), fila offline com envio só no Wi-Fi (RNF04) e previsão sazonal com dados reais | Aditivo | William Estevam | `fbb5b83`, `0c338ed`, `298d270` | Concluída |
-| Compressão da foto, remoção de EXIF (JPEG/PNG/WebP), envio sequencial texto → foto e sincronização em segundo plano no Wi-Fi (`WorkManager`) | Aditivo / RNF02 / RNF04 | João Miguel / Rian Vinícius | — | Concluída |
-| Mapa real com OpenStreetMap (`flutter_map`) no lugar do Google Maps: marcadores coloridos, agrupamento de focos, cache offline, localização do usuário, busca de bairros (`Nominatim`) e vento atual | Aditivo | João Miguel | — | Concluída |
-| Otimização do mapa para aparelhos de entrada (RNF03: marcadores em até 3 s) | Aditivo | João Miguel | — | Concluída (validação em aparelho físico durante testes de campo) |
-| Moderação e integridade no servidor: fotos embaçadas, 3 votos de resolução, trava de confirmações (`confirmacoes_sessao`), sinalização de spam (`sinalizacoes_spam`), bloqueio > 5 km (`RF08`), categoria `Outros` (`RF05`) e expiração em 30 dias | RF05, RF08, RF09, CRUD D | João Miguel / equipe | — | Concluída |
-| Perfil integrado: XP por denúncia e validação, avisos no sino, garantia fixa de anonimato e `Firebase App Check` | Aditivo / RNF02 | João Miguel | — | Concluída |
-| Favoritos de locais monitorados (Mapa/Home/Perfil), histórico diário e gráfico nativo em `CustomPaint` | Aditivo | Equipe | — | Concluída |
-| Filtro do mapa por intervalo de tempo (`RF11`: 24h, 7d, 30d) | RF11 | Equipe | — | Concluída |
-| Exportação dos dados regionais em `.PDF` e `.CSV` | Aditivo | Equipe | — | Concluída |
-| Revisão de Clean Architecture e ampliação da suíte de testes automatizados | Aditivo | Todos | — | Concluída (72 testes passando) |
-| Revisão final da documentação, README e CHANGELOG | b), c) ii | João Miguel / equipe | — | Concluída |
+| Compressão da foto, remoção de EXIF (JPEG/PNG/WebP), envio sequencial texto → foto e sincronização em segundo plano no Wi-Fi (`WorkManager`) | Aditivo / RNF02 / RNF04 | João Miguel / Rian Vinícius | `0c338ed`, `fb2e46a`, `8a1783d`, `af935c0` | Concluída |
+| Mapa real com OpenStreetMap (`flutter_map`) no lugar do Google Maps: marcadores coloridos, agrupamento de focos, cache offline, localização do usuário, busca de bairros (`Nominatim`) e vento atual | Aditivo | João Miguel | `fb2e46a` | Concluída |
+| Otimização do mapa para aparelhos de entrada (RNF03: marcadores em até 3 s) | Aditivo | João Miguel | `de669b0` | Concluída (validação em aparelho físico durante testes de campo) |
+| Moderação e integridade no servidor: fotos embaçadas, 3 votos de resolução, trava de confirmações (`confirmacoes_sessao`), sinalização de spam (`sinalizacoes_spam`), bloqueio > 5 km (`RF08`), categoria `Outros` (`RF05`) e expiração em 30 dias | RF05, RF08, RF09, CRUD D | João Miguel / equipe | `fb2e46a`, `5798d54`, `8a1783d` | Concluída |
+| Perfil integrado: XP por denúncia e validação, avisos no sino, garantia fixa de anonimato e `Firebase App Check` | Aditivo / RNF02 | João Miguel | `fb2e46a`, `8a1783d` | Concluída |
+| Favoritos de locais monitorados (Mapa/Perfil), histórico diário e gráfico nativo em `CustomPaint` | Aditivo | Equipe | `8a1783d` | Concluída |
+| Filtro do mapa por intervalo de tempo (`RF11`: 24h, 7d, 30d) | RF11 | Equipe | `8a1783d` | Concluída |
+| Exportação dos dados regionais em `.PDF` e `.CSV` | Aditivo | Equipe | `8a1783d` | Concluída |
+| Painel consolidado para gestores públicos no Perfil (estatísticas por período, categorias e gráfico) | Aditivo / RF16 | João Miguel | `8b2da5e` | Concluída |
+| Comparação da qualidade do ar entre a localização atual e os favoritos | Aditivo / RF15 | João Miguel | `229927e` | Concluída |
+| Cache do IQAr com validade de 30 min, atualização de hora em hora em 2º plano e alertas a partir do nível escolhido | Aditivo / RF12 | João Miguel | `6333297` | Concluída |
+| Filtros do mapa em folha inferior e períodos do painel sem cortar em telas de 360 dp (Android 8) | RNF05 | João Miguel | `0756560` | Concluída |
+| Exportação `.PDF` / `.CSV` salva na pasta Downloads do Android | Aditivo / RF16 | João Miguel | `f334aea` | Concluída |
+| Card "Água da torneira" na aba Saúde com orientações de água segura | Estudo de caso / RF14 | João Miguel | `e58b967` | Concluída |
+| Revisão de Clean Architecture e ampliação da suíte de testes automatizados | Aditivo | Todos | `8a1783d` e commits seguintes | Concluída (95 testes passando) |
+| Modelagem técnica final (casos de uso, classes, banco, mapeamento Dart ↔ Firestore e fluxo de navegação) em `docs/modelagem.md` | b) i a v | João Miguel | `635b748` | Concluída |
+| Revisão final da documentação, README e CHANGELOG | b), c) ii | João Miguel / equipe | `46dc72e`, `22e54a7`, `635b748` | Concluída |
 | Apresentação para a defesa em 02/12 | Observação 2 | Todos | — | Pronta para apresentação |
 
-**Resultado final:** o aplicativo entrega o ciclo completo de monitoramento (Open-Meteo direto com arredondamento de coordenadas e IQAr CONAMA local), histórico diário com gráfico e sintomas, locais favoritos, notificação anônima (JPEG/PNG/WebP sem EXIF, fila completa offline/4G → Wi-Fi inclusive em 2º plano via WorkManager no Android), mapa colaborativo real (filtros por categoria e período, validação comunitária <= 5 km, anti-spam e expiração em 30 dias) e exportação em `.PDF` e `.CSV`, mantendo custo zero no plano Spark (`docs/firebase-setup.md`).
+**Resultado final:** o aplicativo entrega o ciclo completo de monitoramento (Open-Meteo direto com arredondamento de coordenadas e IQAr CONAMA local), histórico diário com gráfico e sintomas, locais favoritos com comparação entre regiões, atenção com a água da torneira, alertas a partir do nível escolhido, notificação anônima (JPEG/PNG/WebP sem EXIF, fila completa offline/4G → Wi-Fi inclusive em 2º plano via WorkManager no Android), mapa colaborativo real (filtros por categoria e período, validação comunitária <= 5 km, anti-spam e expiração em 30 dias), painel para gestores e exportação em `.PDF` e `.CSV` para a pasta Downloads, mantendo custo zero no plano Spark (`docs/firebase-setup.md`).
 
 **Mudanças de planejamento:** para manter o custo zero (plano gratuito Spark), o Google Maps foi trocado pelo OpenStreetMap e o Firebase Storage pelo Cloud Firestore. As regras de segurança do Firestore foram ampliadas para as fotos e para a moderação e testadas no emulador do Firebase.
 
